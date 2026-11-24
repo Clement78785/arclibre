@@ -7320,7 +7320,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.4.0",
+  var gr = "0.4.1",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -7823,11 +7823,12 @@ M30`,
   }
   async function br(e) {
     let s = e.name;
-    if (/\.(png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(s) || (e.type || "").startsWith("image/")) {
-      await wr(e, { kind: "image", name: s.replace(/\.[^.]+$/, "") });
-      return;
-    }
+    // DXF et SVG d'abord, d'apres l'extension : un SVG a le type "image/*" mais reste un dessin vectoriel.
     if (!/\.(dxf|svg)$/i.test(s)) {
+      if (/\.(png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(s) || (e.type || "").startsWith("image/")) {
+        await wr(e, { kind: "image", name: s.replace(/\.[^.]+$/, "") });
+        return;
+      }
       yt(`\xAB ${s} \xBB n\u2019est pas un fichier DXF, SVG ou une image.`, "err");
       return;
     }
