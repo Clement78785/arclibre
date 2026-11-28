@@ -6868,6 +6868,21 @@ M30`,
             : null
       : null;
   }
+  function serialOpenError(err) {
+    let name = (err && err.name) || "Erreur",
+      detail = `${name}${err && err.message ? ` : ${err.message}` : ""}`,
+      short,
+      long;
+    if (name === "SecurityError") {
+      short = "Acc\u00E8s au port s\u00E9rie refus\u00E9.";
+      long = "Le syst\u00E8me refuse l\u2019acc\u00E8s au port s\u00E9rie de la machine. Sous Linux ou ChromeOS, l\u2019utilisateur doit avoir le droit d\u2019utiliser les ports s\u00E9rie (groupe dialout). Sous Windows, essayez en administrateur.";
+    } else {
+      short = "Connexion impossible : port occup\u00E9 ou inaccessible.";
+      long = "Impossible d\u2019ouvrir le port s\u00E9rie de la machine, m\u00EAme apr\u00E8s une nouvelle tentative. Causes fr\u00E9quentes : le port est utilis\u00E9 par un autre programme ou une autre fen\u00EAtre (OpenBuilds, UGS, Arduino IDE, un autre onglet ou une autre fen\u00EAtre ArcLibre) ; le pilote USB est absent (CH340, CP210x, FTDI) ; le c\u00E2ble est mal enfonc\u00E9. Fermez les autres programmes, d\u00E9branchez puis rebranchez le c\u00E2ble USB de la machine, puis touchez Connecter.";
+    }
+    let e = new Error(`${long} (${detail})`);
+    return ((e.name = "SerialOpenError"), (e.short = short), e);
+  }
   var ti = class {
     constructor(s) {
       ((this.port = s), (this.onData = null), (this.onClose = null));
@@ -6877,7 +6892,24 @@ M30`,
       return s.usbVendorId ? `USB ${qi(s.usbVendorId)}:${qi(s.usbProductId)}` : "port s\xE9rie";
     }
     async open(s) {
-      (await this.port.open({ baudRate: s }),
+      // Echec d'ouverture : on referme le port, on patiente un instant puis on retente une fois
+      // (un descripteur reste parfois bloque apres un branchement ou un rechargement de la page).
+      try {
+        await this.port.open({ baudRate: s });
+      } catch (err) {
+        if (err && (err.name === "NetworkError" || err.name === "InvalidStateError")) {
+          try {
+            await this.port.close();
+          } catch {}
+          await new Promise((r) => setTimeout(r, 600));
+          try {
+            await this.port.open({ baudRate: s });
+          } catch (err2) {
+            throw serialOpenError(err2);
+          }
+        } else throw serialOpenError(err);
+      }
+      (
         (this.writer = this.port.writable.getWriter()),
         (this.reading = !0),
         (async () => {
@@ -7116,11 +7148,18 @@ M30`,
         return this.status.state === "Idle";
       }
       async connect(s) {
-        ((this.t = s),
-          (s.onData = (o) => this.onData(o)),
-          (s.onClose = () => this.lost()),
-          await s.open(115200),
-          (this.status.state = "Connexion"),
+        ((this.t = s), (s.onData = (o) => this.onData(o)), (s.onClose = () => this.lost()));
+        try {
+          await s.open(115200);
+        } catch (err) {
+          // Echec : la machine ne doit pas rester marquee connectee (boutons actifs a tort).
+          ((this.t = null), (s.onData = null), (s.onClose = null));
+          try {
+            await s.close();
+          } catch {}
+          throw err;
+        }
+        ((this.status.state = "Connexion"),
           this.emit("connected", s.label),
           (this.wake = setTimeout(() => {
             this.t &&
@@ -7320,7 +7359,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.4.1",
+  var gr = "0.4.2",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -7373,7 +7412,7 @@ M30`,
   } catch {}
   H.layers = {};
   // Veille de l'ecran, bandeau de decoupe et rechargement apres mise a jour.
-  var guard = { on: false, lock: null, video: null, mode: "", pending: false, hiddenAt: 0 };
+  var guard = { connError: "", on: false, lock: null, video: null, mode: "", pending: false, hiddenAt: 0 };
   var NOSLEEP = {
     mp4: "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMsbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHObWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABeW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATlzdGJsAAAAuXN0c2QAAAAAAAAAAQAAAKlhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAL2F2Y0MBQsAK/+EAF2dCwArZBCbARAAAAwAEAAADABA8SJkgAQAFaMuDyyAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAUyAAAFMgAAAAYc3R0cwAAAAAAAAABAAAAAgAAIAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAAo8AAAAKAAAAFHN0Y28AAAAAAAAAAQAAA1wAAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAACoW1kYXQAAAJwBgX//2zcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgxOjB4MTExIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MiBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0yIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAF2WIhAU8mKAAP78nJyddddddddddddeAAAAABkGaOAl4Rg==",
     webm: "data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIBEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHr7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYh5gDu9NQK2xJyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhB3NZQDgibCBQLqBQJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYh5gDu9NQK2xGfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnXH54EAo6qBAACA8AIAnQEqQABAAABHCIWFiIWEiAICAAZwPEJgCrIg9zAA/v+rUICjloEB9ADRAQABEBAAGAAYWC/0AAiOgAAcU7trkbuPs4EAt4r3gQHxggGf8IED",
@@ -9135,7 +9174,7 @@ M30`,
       (Z("#alarm").textContent = e.alarm || ""),
       (Z("#btnConnect").hidden = s),
       (Z("#btnConnect").disabled = !li),
-      (Z("#usbText").textContent = s ? "Machine connect\xE9e." : Yr()));
+      (Z("#usbText").textContent = s ? "Machine connect\xE9e." : guard.connError || Yr()));
     for (let d of ["btnZero", "btnGoZero", "btnUnlock", "btnHome", "btnDisconnect"])
       Z(`#${d}`).disabled = !s || !!o;
     ((Z("#btnFrame").disabled = !l || !w.job || !w.job.stats.bounds),
@@ -9187,10 +9226,11 @@ M30`,
       fe());
   });
   Z("#btnConnect").addEventListener("click", async () => {
+    guard.connError = "";
     try {
       await vt.connect(await zi());
     } catch (e) {
-      e.name !== "NotFoundError" && yt(e.message, "err");
+      e.name !== "NotFoundError" && ((guard.connError = e.message), yt(e.short || e.message, "err"));
     }
     fe();
   });
