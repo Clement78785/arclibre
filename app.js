@@ -6876,6 +6876,9 @@ M30`,
     if (name === "SecurityError") {
       short = "Acc\u00E8s au port s\u00E9rie refus\u00E9.";
       long = "Le syst\u00E8me refuse l\u2019acc\u00E8s au port s\u00E9rie de la machine. Sous Linux ou ChromeOS, l\u2019utilisateur doit avoir le droit d\u2019utiliser les ports s\u00E9rie (groupe dialout). Sous Windows, essayez en administrateur.";
+    } else if (/Linux/i.test(navigator.userAgent || "") && !/Android/i.test(navigator.userAgent || "")) {
+      short = "Connexion impossible : port occup\u00E9 ou non autoris\u00E9.";
+      long = "Impossible d\u2019ouvrir le port s\u00E9rie de la machine. Sous Linux (Fedora, Ubuntu...), deux causes tr\u00E8s fr\u00E9quentes. 1) Votre utilisateur n\u2019a pas le droit d\u2019utiliser les ports s\u00E9rie : dans un terminal, tapez  sudo usermod -aG dialout $USER  puis fermez et rouvrez votre session. 2) ModemManager occupe le port quelques secondes apr\u00E8s le branchement : tapez  sudo systemctl stop ModemManager  puis touchez Connecter. Autres causes : un autre programme ou une autre fen\u00EAtre ArcLibre utilise le port ; Chrome install\u00E9 en Flatpak sans acc\u00E8s aux p\u00E9riph\u00E9riques (flatpak override --user --device=all, puis relancez Chrome) ; c\u00E2ble USB mal enfonc\u00E9.";
     } else {
       short = "Connexion impossible : port occup\u00E9 ou inaccessible.";
       long = "Impossible d\u2019ouvrir le port s\u00E9rie de la machine, m\u00EAme apr\u00E8s une nouvelle tentative. Causes fr\u00E9quentes : le port est utilis\u00E9 par un autre programme ou une autre fen\u00EAtre (OpenBuilds, UGS, Arduino IDE, un autre onglet ou une autre fen\u00EAtre ArcLibre) ; le pilote USB est absent (CH340, CP210x, FTDI) ; le c\u00E2ble est mal enfonc\u00E9. Fermez les autres programmes, d\u00E9branchez puis rebranchez le c\u00E2ble USB de la machine, puis touchez Connecter.";
@@ -7359,7 +7362,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.4.2",
+  var gr = "0.4.3",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
