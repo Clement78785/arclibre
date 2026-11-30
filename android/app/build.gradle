@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application'
+}
+
+// L'application web (index.html, app.js...) est a la racine du depot : elle est copiee dans l'APK
+// pour fonctionner hors ligne. Son numero de version est lu dans sw.js.
+def webRoot = rootProject.file('..')
+def webVersion = (new File(webRoot, 'sw.js').text =~ /const VERSION = '([^']+)'/)[0][1]
+def buildNumber = (System.getenv('ARCLIBRE_VERSION_CODE') ?: '1') as int
+def keystorePath = System.getenv('ARCLIBRE_KEYSTORE')
+def keystorePassword = System.getenv('ARCLIBRE_KEYSTORE_PASSWORD')
+def hasReleaseKey = keystorePath && keystorePassword && new File(keystorePath).exists()
+
+android {
+    namespace 'io.github.clement78785.arclibre'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.clement78785.arclibre'
+        minSdk 24
+        // 34 : pas d'affichage bord a bord impose (Android 15), l'appli web gere deja ses marges.
+        targetSdk 34
+        versionCode buildNumber
+        versionName "${webVersion}-android${buildNumber}"
+        buildConfigField 'String', 'WEB_BASE', '"https://clement78785.github.io/arclibre/"'
+        buildConfigField 'String', 'GITHUB_REPO', '"Clement78785/arclibre"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias 'arclibre'
+                keyPassword keystorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Sans cle de signature (essai local) : signature de debug, l'APK reste installable.
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += ["$buildDir/generated/webassets"]
+        }
+    }
+}
+
+tasks.register('copyWeb', Sync) {
+    from(webRoot) {
+        include 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'sw.js', 'icons/**', 'fonts/**'
+    }
+    into "$buildDir/generated/webassets/www"
+}
+preBuild.dependsOn copyWeb
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'com.github.mik3y:usb-serial-for-android:3.8.1'
+}
