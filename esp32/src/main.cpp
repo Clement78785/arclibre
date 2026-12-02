@@ -136,7 +136,8 @@ static void serveFile() {
   String type = mimeOf(path);
   http.sendHeader("Cache-Control", "no-cache");
   // Fichier envoye tel quel par l'appli (mise a jour) ou version compressee de l'image d'origine.
-  for (const String &cand : {path, path + ".gz"}) {
+  const String cands[2] = {path, path + ".gz"};
+  for (const String &cand : cands) {
     if (!LittleFS.exists(cand)) continue;
     File f = LittleFS.open(cand, "r");
     http.streamFile(f, type);  // ajoute Content-Encoding: gzip pour un fichier .gz
