@@ -6857,8 +6857,12 @@ M30`,
   }
   var Zi = new TextEncoder(),
     qi = (e) => (e || 0).toString(16).padStart(4, "0");
+  // Appli Android (APK) : liaison serie USB native, fournie par l'appli elle-meme.
+  var NATIVE = globalThis.ArcLibreAndroid || null;
   function ii(e = globalThis.navigator) {
-    return e
+    return NATIVE && e === globalThis.navigator
+      ? "native"
+      : e
       ? /Android/i.test(e.userAgent || "") && e.usb
         ? "webusb"
         : e.serial
@@ -6950,6 +6954,55 @@ M30`,
       try {
         await this.port.close();
       } catch {}
+    }
+  };
+  // Evenements envoyes par l'appli Android (liaison serie, mise a jour, branchement USB).
+  var nativeHub = {
+    port: null,
+    handlers: {},
+    emit(type, data) {
+      if (type === "open" || type === "data" || type === "close") this.port?.event(type, data);
+      else this.handlers[type]?.(data);
+    },
+  };
+  NATIVE && (globalThis.__arcNative = nativeHub);
+  var nativeSerial = class {
+    constructor() {
+      ((this.onData = null), (this.onClose = null), (this.name = "USB"), (this.dec = new TextDecoder()), (this.wait = null));
+    }
+    get label() {
+      return this.name;
+    }
+    open(baud) {
+      return new Promise((res, rej) => {
+        ((nativeHub.port = this), (this.wait = { res, rej }), NATIVE.open(baud));
+      });
+    }
+    event(type, d) {
+      if (type === "open") {
+        let w = this.wait;
+        if (((this.wait = null), !w)) return;
+        if (d.ok) return ((this.name = d.label || "USB"), w.res());
+        let err = new Error(d.error || "Connexion impossible.");
+        return ((err.name = "SerialOpenError"), (err.short = d.error), w.rej(err));
+      }
+      if (type === "data") {
+        let b = atob(d),
+          u = new Uint8Array(b.length);
+        for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        this.onData?.(this.dec.decode(u, { stream: !0 }));
+        return;
+      }
+      type === "close" && nativeHub.port === this && ((nativeHub.port = null), this.onClose?.());
+    }
+    write(s) {
+      let u = typeof s == "string" ? Zi.encode(s) : s,
+        b = "";
+      for (let i = 0; i < u.length; i++) b += String.fromCharCode(u[i]);
+      return (NATIVE.write(btoa(b)), Promise.resolve());
+    }
+    async close() {
+      (nativeHub.port === this && (nativeHub.port = null), NATIVE.close());
     }
   };
   function vr(e) {
@@ -7080,6 +7133,7 @@ M30`,
   };
   async function zi(e = globalThis.navigator) {
     let s = ii(e);
+    if (s === "native") return new nativeSerial();
     if (s === "webserial") return new ti(await e.serial.requestPort());
     if (s === "webusb") return new ei(await e.usb.requestDevice({ filters: [] }));
     throw new Error(
@@ -7362,7 +7416,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.4.3",
+  var gr = "0.4.4",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -7422,6 +7476,10 @@ M30`,
   };
   async function wakeAcquire() {
     guard.mode = "";
+    if (NATIVE) {
+      (NATIVE.job(!0), (guard.mode = "native"), guardBanner());
+      return;
+    }
     try {
       if (navigator.wakeLock) {
         guard.lock = await navigator.wakeLock.request("screen");
@@ -7454,6 +7512,7 @@ M30`,
     guardBanner();
   }
   function wakeRelease() {
+    NATIVE && NATIVE.job(!1);
     try {
       guard.lock && guard.lock.release();
     } catch {}
@@ -7478,7 +7537,7 @@ M30`,
     if (!guard.pending || vt.job) return;
     ((guard.pending = !1), yt("Nouvelle version installée : rechargement…"));
     setTimeout(() => {
-      vt.job ? (guard.pending = !0) : location.reload();
+      vt.job ? (guard.pending = !0) : NATIVE ? NATIVE.applyUpdate() : location.reload();
     }, 1200);
   }
   var zt = () => {
@@ -8869,6 +8928,7 @@ M30`,
         .replace(/^_+|_+$/g, ""),
       fname = `${base || "decoupe"}.dxf`,
       file = new File([dxfText(items)], fname, { type: "application/dxf" });
+    if (NATIVE) return NATIVE.saveFile(fname, "application/dxf", await file.text());
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: fname });
@@ -8893,6 +8953,7 @@ M30`,
     let e = [...w.sheet.defs.values()],
       s = `${e.length === 1 ? e[0].name.replace(/\.[^.]+$/, "") : "decoupe"}.gcode`,
       o = new File([w.gcode], s, { type: "text/plain" });
+    if (NATIVE) return NATIVE.saveFile(s, "text/plain", w.gcode);
     try {
       if (navigator.canShare && navigator.canShare({ files: [o] })) {
         await navigator.share({ files: [o], title: s });
@@ -9036,6 +9097,23 @@ M30`,
       (Z("#version").textContent =
         `ArcLibre Mobile ${gr}. Les r\xE9glages sont gard\xE9s sur cet appareil. Les r\xE9glages avanc\xE9s sont dans le menu Param\xE8tres (engrenage, en haut).`));
   }
+  // Appli Android : versions installees et recherche manuelle de mise a jour.
+  function nativeBlock() {
+    if (!NATIVE) return null;
+    let i = {};
+    try {
+      i = JSON.parse(NATIVE.info());
+    } catch {}
+    return W(
+      "div",
+      {},
+      W("p", {
+        class: "note",
+        text: `Appli Android ${i.app || "?"}. Interface ${i.web || gr}${i.downloaded ? " (t\xE9l\xE9charg\xE9e)" : " (int\xE9gr\xE9e \xE0 l\u2019appli)"}. Les mises \xE0 jour sont recherch\xE9es au d\xE9marrage puis toutes les 30 minutes quand Internet est disponible ; l\u2019appli fonctionne hors ligne.`,
+      }),
+      W("button", { class: "btn small", type: "button", onclick: () => (NATIVE.checkNow(), yt("Recherche de mise \xE0 jour\u2026")) }, "Rechercher une mise \xE0 jour"),
+    );
+  }
   function diagBlock() {
     let probe = W("div", {
         style: "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
@@ -9112,6 +9190,7 @@ M30`,
               ? W("p", { class: "note", text: REINSTALL_TEXT })
               : null,
             ht("top_guard", "Marge du haut (iPhone install\xE9)", "px", { range: [0, 90], onchange: layoutFix }),
+            nativeBlock(),
             diagBlock(),
           ]),
           card("Lecture des fichiers", [
@@ -9151,7 +9230,9 @@ M30`,
       (s.scrollTop = s.scrollHeight));
   }
   function Yr() {
-    return li === "webusb"
+    return li === "native"
+      ? "Branchez la machine avec un c\xE2ble OTG (USB-C vers USB), puis touchez Connecter et acceptez la demande d\u2019Android. Adaptateurs reconnus : Arduino, CH340, CP210x, FTDI, PL2303, STM32, ESP32."
+      : li === "webusb"
       ? "Branchez la machine avec un c\xE2ble OTG (USB-C vers USB), puis touchez Connecter. Adaptateurs reconnus : Arduino, CH340, CP210x, FTDI."
       : li === "webserial"
         ? "Branchez la machine en USB, touchez Connecter et choisissez son port."
@@ -9408,7 +9489,22 @@ M30`,
   Vi();
   fe();
   St();
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
+  if (NATIVE) {
+    // Appli Android : les fichiers sont dans l'APK (hors ligne) ; l'appli telecharge les nouvelles
+    // versions depuis GitHub Pages et previent ici. Rechargement a la fin de la decoupe si besoin.
+    ((nativeHub.handlers.update = (d) => {
+      ((guard.pending = !0),
+        vt.job
+          ? yt(`Nouvelle version ${d.version} pr\xEAte : elle s\u2019installera \xE0 la fin de la d\xE9coupe.`, "warn")
+          : reloadIfPending());
+    }),
+      (nativeHub.handlers.attached = () => {
+        vt.connected || Z("#btnConnect").click();
+      }));
+    try {
+      NATIVE.ready();
+    } catch {}
+  } else if ("serviceWorker" in navigator && location.protocol === "https:") {
     // Nouvelle version : le service worker se remplace tout seul, puis la page se recharge
     // (apres la decoupe s'il y en a une en cours).
     let hadController = !!navigator.serviceWorker.controller;
