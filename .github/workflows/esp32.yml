@@ -1,0 +1,88 @@
+# Construit le programme du module Wi-Fi ArcLibre (ESP32).
+# - A chaque envoi : fichiers disponibles dans l'onglet Actions (artefact "ArcLibre-ESP32").
+# - Sur main, quand le dossier esp32/ change (ou en lancement manuel) : publication d'une
+#   "release" esp32-v<numero> avec :
+#     ArcLibre-ESP32-complet.bin   premiere installation (a l'adresse 0x0, depuis un ordinateur)
+#     ArcLibre-ESP32-programme.bin mise a jour du programme depuis la page /module du module
+name: Module Wi-Fi ESP32
+
+on:
+  push:
+    paths:
+      - 'esp32/**'
+      - '.github/workflows/esp32.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publier une nouvelle version'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Outils
+        run: pip install platformio==6.1.16 esptool==4.8.1
+
+      - name: Construction
+        working-directory: esp32
+        env:
+          PLATFORMIO_BUILD_FLAGS: -DFW_VERSION=\"${{ github.run_number }}\"
+        run: |
+          python tools/prepare_data.py
+          pio run -e esp32dev
+          pio run -e esp32dev -t buildfs
+          b=.pio/build/esp32dev
+          boot_app0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          fs_offset=$(python - <<'PY'
+          import csv, os
+          path = os.path.expanduser('~/.platformio/packages/framework-arduinoespressif32/tools/partitions/default.csv')
+          for row in csv.reader(l for l in open(path) if not l.startswith('#')):
+              if len(row) > 3 and row[0].strip() == 'spiffs':
+                  print(row[3].strip())
+          PY
+          )
+          echo "Systeme de fichiers a $fs_offset"
+          mkdir -p "$RUNNER_TEMP/out"
+          python -m esptool --chip esp32 merge_bin -o "$RUNNER_TEMP/out/ArcLibre-ESP32-complet.bin" \
+            --flash_mode dio --flash_size 4MB \
+            0x1000 $b/bootloader.bin 0x8000 $b/partitions.bin 0xe000 "$boot_app0" \
+            0x10000 $b/firmware.bin "$fs_offset" $b/littlefs.bin
+          cp $b/firmware.bin "$RUNNER_TEMP/out/ArcLibre-ESP32-programme.bin"
+          ls -l "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArcLibre-ESP32
+          path: ${{ runner.temp }}/out/*.bin
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          publish=false
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              publish="${{ inputs.publish }}"
+            elif git diff --name-only HEAD~1 HEAD | grep -qE '^(esp32/|\.github/workflows/esp32\.yml)'; then
+              publish=true
+            fi
+          fi
+          if [ "$publish" != "true" ]; then echo "Pas de publication."; exit 0; fi
+          tag="esp32-v${{ github.run_number }}"
+          gh release create "$tag" "$RUNNER_TEMP"/out/*.bin \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false \
+            --title "Module Wi-Fi ESP32 n°${{ github.run_number }}" \
+            --notes "Première installation : ArcLibre-ESP32-complet.bin, à l'adresse 0x0 (voir esp32/README.md). Mise à jour du programme : ArcLibre-ESP32-programme.bin, depuis la page http://192.168.4.1/module."

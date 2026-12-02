@@ -6859,9 +6859,17 @@ M30`,
     qi = (e) => (e || 0).toString(16).padStart(4, "0");
   // Appli Android (APK) : liaison serie USB native, fournie par l'appli elle-meme.
   var NATIVE = globalThis.ArcLibreAndroid || null;
+  // Appli servie par le module Wi-Fi ArcLibre (ESP32, http://192.168.4.1 ou http://arclibre.local) :
+  // liaison serie relayee en WebSocket. Fonctionne aussi sur iPhone.
+  var WIFI =
+    !NATIVE &&
+    location.protocol === "http:" &&
+    /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname);
   function ii(e = globalThis.navigator) {
     return NATIVE && e === globalThis.navigator
       ? "native"
+      : WIFI && e === globalThis.navigator
+      ? "wifi"
       : e
       ? /Android/i.test(e.userAgent || "") && e.usb
         ? "webusb"
@@ -7005,6 +7013,56 @@ M30`,
       (nativeHub.port === this && (nativeHub.port = null), NATIVE.close());
     }
   };
+  var wifiSerial = class {
+    constructor() {
+      ((this.onData = null), (this.onClose = null), (this.dec = new TextDecoder()), (this.ws = null));
+    }
+    get label() {
+      return `module Wi-Fi (${location.hostname})`;
+    }
+    open() {
+      return new Promise((res, rej) => {
+        let ws = new WebSocket(`ws://${location.hostname}:81/`),
+          done = !1,
+          fail = () => {
+            if (done) return;
+            ((done = !0), clearTimeout(t));
+            try {
+              ws.close();
+            } catch {}
+            let err = new Error(
+              "Le module Wi-Fi ne r\xE9pond pas. V\xE9rifiez que le t\xE9l\xE9phone est bien sur le r\xE9seau \xAB ArcLibre \xBB (ou celui de l\u2019atelier) et que le module est aliment\xE9, puis touchez Connecter.",
+            );
+            ((err.name = "SerialOpenError"), (err.short = "Module Wi-Fi injoignable."), rej(err));
+          },
+          t = setTimeout(fail, 6e3);
+        ((ws.binaryType = "arraybuffer"),
+          (ws.onopen = () => {
+            ((done = !0), clearTimeout(t), (this.ws = ws), res());
+          }),
+          (ws.onerror = fail),
+          (ws.onmessage = (m) =>
+            this.onData?.(typeof m.data == "string" ? m.data : this.dec.decode(new Uint8Array(m.data), { stream: !0 }))),
+          (ws.onclose = () => {
+            if (!done) return fail();
+            this.ws === ws && ((this.ws = null), this.onClose?.());
+          }));
+      });
+    }
+    write(s) {
+      try {
+        this.ws?.send(s);
+      } catch {}
+      return Promise.resolve();
+    }
+    async close() {
+      let ws = this.ws;
+      this.ws = null;
+      try {
+        ws?.close();
+      } catch {}
+    }
+  };
   function vr(e) {
     let s = Math.round(24e6 / e),
       o = [0, 3, 2, 4, 1, 5, 6, 7][s & 7];
@@ -7134,6 +7192,7 @@ M30`,
   async function zi(e = globalThis.navigator) {
     let s = ii(e);
     if (s === "native") return new nativeSerial();
+    if (s === "wifi") return new wifiSerial();
     if (s === "webserial") return new ti(await e.serial.requestPort());
     if (s === "webusb") return new ei(await e.usb.requestDevice({ filters: [] }));
     throw new Error(
@@ -7416,7 +7475,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.4.4",
+  var gr = "0.4.5",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -9114,6 +9173,42 @@ M30`,
       W("button", { class: "btn small", type: "button", onclick: () => (NATIVE.checkNow(), yt("Recherche de mise \xE0 jour\u2026")) }, "Rechercher une mise \xE0 jour"),
     );
   }
+  // Module Wi-Fi : version de l'appli en ligne et page du module (mise a jour, Wi-Fi de l'atelier).
+  var wifiOnline = "";
+  function cmpVer(a, b) {
+    let pa = String(a).split(/[.-]/),
+      pb = String(b).split(/[.-]/);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      let x = pa[i] || "0",
+        y = pb[i] || "0",
+        c = /^\d+$/.test(x) && /^\d+$/.test(y) ? +x - +y : x.localeCompare(y);
+      if (c) return c;
+    }
+    return 0;
+  }
+  async function wifiCheck() {
+    try {
+      let c = new AbortController(),
+        t = setTimeout(() => c.abort(), 5e3),
+        txt = await (await fetch(`https://clement78785.github.io/arclibre/sw.js?t=${Date.now()}`, { cache: "no-store", signal: c.signal })).text();
+      clearTimeout(t);
+      let v = (txt.match(/const VERSION = '([^']+)'/) || [])[1];
+      v && cmpVer(v, gr) > 0 && ((wifiOnline = v), yt(`Nouvelle version ${v} disponible : Param\xE8tres \u2192 Appareil \u2192 Module Wi-Fi.`));
+    } catch {}
+  }
+  function wifiBlock() {
+    return WIFI
+      ? W(
+          "div",
+          {},
+          W("p", {
+            class: "note",
+            text: `Appli servie par le module Wi-Fi ArcLibre (version ${gr}${wifiOnline ? `, ${wifiOnline} disponible en ligne` : ""}). La page du module permet de mettre l\u2019appli \xE0 jour et de relier le module au Wi-Fi de l\u2019atelier.`,
+          }),
+          W("a", { class: "btn small", href: "/module" }, "Module Wi-Fi"),
+        )
+      : null;
+  }
   function diagBlock() {
     let probe = W("div", {
         style: "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
@@ -9191,6 +9286,7 @@ M30`,
               : null,
             ht("top_guard", "Marge du haut (iPhone install\xE9)", "px", { range: [0, 90], onchange: layoutFix }),
             nativeBlock(),
+            wifiBlock(),
             diagBlock(),
           ]),
           card("Lecture des fichiers", [
@@ -9230,14 +9326,16 @@ M30`,
       (s.scrollTop = s.scrollHeight));
   }
   function Yr() {
-    return li === "native"
+    return li === "wifi"
+      ? "Liaison par le module Wi-Fi : la carte de la machine doit \xEAtre aliment\xE9e et son c\xE2ble USB d\xE9branch\xE9. Touchez Connecter."
+      : li === "native"
       ? "Branchez la machine avec un c\xE2ble OTG (USB-C vers USB), puis touchez Connecter et acceptez la demande d\u2019Android. Adaptateurs reconnus : Arduino, CH340, CP210x, FTDI, PL2303, STM32, ESP32."
       : li === "webusb"
       ? "Branchez la machine avec un c\xE2ble OTG (USB-C vers USB), puis touchez Connecter. Adaptateurs reconnus : Arduino, CH340, CP210x, FTDI."
       : li === "webserial"
         ? "Branchez la machine en USB, touchez Connecter et choisissez son port."
         : Nr
-          ? "Apple ne permet pas aux applis d\u2019iPhone et d\u2019iPad de piloter un adaptateur USB-s\xE9rie. Exportez le G-code (onglet Aper\xE7u) et lancez-le depuis OpenBuilds Control sur l\u2019ordinateur."
+          ? "Apple ne permet pas aux applis d\u2019iPhone et d\u2019iPad de piloter un adaptateur USB-s\xE9rie. Solutions : le module Wi-Fi ArcLibre (un ESP32 reli\xE9 \xE0 la carte, ouvrez alors l\u2019appli \xE0 l\u2019adresse du module), ou exportez le G-code (onglet Aper\xE7u) et lancez-le depuis OpenBuilds Control sur l\u2019ordinateur."
           : "Ce navigateur ne peut pas piloter un appareil USB. Sur Android, ouvrez ArcLibre dans Chrome.";
   }
   function fe() {
@@ -9504,7 +9602,8 @@ M30`,
     try {
       NATIVE.ready();
     } catch {}
-  } else if ("serviceWorker" in navigator && location.protocol === "https:") {
+  } else if (WIFI) setTimeout(wifiCheck, 3e3);
+  else if ("serviceWorker" in navigator && location.protocol === "https:") {
     // Nouvelle version : le service worker se remplace tout seul, puis la page se recharge
     // (apres la decoupe s'il y en a une en cours).
     let hadController = !!navigator.serviceWorker.controller;
