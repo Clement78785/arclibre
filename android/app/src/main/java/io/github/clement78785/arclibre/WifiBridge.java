@@ -20,7 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Liaison WiFi vers la carte (pont ESP32, voir firmware/wifi-bridge) : socket TCP brut.
+ * Liaison WiFi vers la carte (module Wi-Fi ESP32, voir esp32/README.md) : socket TCP brut.
  *
  * Le socket est lie explicitement au reseau WiFi, et seulement lui : le reste de l'appli
  * (mises a jour, WebView) continue d'utiliser le reseau par defaut, donc les donnees mobiles,
