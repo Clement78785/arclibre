@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private SerialBridge serial;
+    private WifiBridge wifi;
     private WebUpdater updater;
     private SharedPreferences prefs;
 
@@ -84,6 +85,7 @@ public class MainActivity extends Activity {
         updater = new WebUpdater(this);
         serial = new SerialBridge(this, this::emit);
         serial.start();
+        wifi = new WifiBridge(this, this::emit);
 
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
@@ -128,6 +130,7 @@ public class MainActivity extends Activity {
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 // Nouvelle page : l'ancienne liaison serie n'a plus de proprietaire.
                 serial.close();
+                wifi.close();
                 setKeepScreenOn(false);
                 pageReady = false;
                 ui.removeCallbacks(readyWatchdog);
@@ -246,17 +249,27 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void open(int baud) {
+            wifi.close();
             serial.open(baud);
+        }
+
+        /** Liaison WiFi vers le pont ESP32 de la carte (adresse IP ou nom, port TCP). */
+        @JavascriptInterface
+        public void openWifi(String host, int port) {
+            serial.close();
+            wifi.open(host, port);
         }
 
         @JavascriptInterface
         public void write(String base64) {
-            serial.write(base64);
+            if (wifi.isOpen()) wifi.write(base64);
+            else serial.write(base64);
         }
 
         @JavascriptInterface
         public void close() {
             serial.close();
+            wifi.close();
         }
 
         @JavascriptInterface
@@ -511,6 +524,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         serial.stop();
+        wifi.stop();
         if (web != null) {
             web.destroy();
             web = null;
