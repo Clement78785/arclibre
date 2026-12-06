@@ -17,22 +17,20 @@ Aucun accès à Internet n'est nécessaire pour découper.
 > `https` (GitHub Pages). D'où la page hébergée par le module (en `http`). Dans l'APK, la liaison WiFi est faite par du code
 > natif (TCP port 23), qui peut aussi choisir le bon réseau quand les données mobiles sont actives.
 
-## SculpFun S9 et autres cartes avec un ESP32 déjà soudé
+## ATTENTION : cartes dont l'ESP32 EST le contrôleur GRBL (SculpFun S9 récente, etc.)
 
-Si votre carte GRBL possède déjà un ESP32 (module métallique « ESP-WROOM-32 » ou « ESP32 »), inutile d'en acheter un :
-on remplace simplement son programme. Trois points dépendent de **votre** carte, à vérifier :
+**N'écrivez PAS ce programme dans l'ESP32 d'une carte où il exécute déjà GRBL.** Le module ci-dessous suppose un
+contrôleur GRBL *séparé* (type Arduino/ATmega328P) auquel on ajoute un ESP32 ; l'écrire dans l'ESP32 qui pilote les
+moteurs effacerait GRBL et la machine ne fonctionnerait plus.
 
-1. **L'ESP32 est-il relié à la liaison série de GRBL ?** Sur une carte prévue pour le WiFi, ses broches RX/TX sont déjà
-   câblées sur celles du microcontrôleur GRBL. Sinon, il faut deux fils (voir « Câblage »). La page **/module** a un
-   bouton **Détecter le câblage** : il essaie les paires de broches usuelles et garde celle où GRBL répond.
-2. **Accès pour la première écriture du programme** : il faut atteindre `TX0`/`RX0` (GPIO1/GPIO3), `IO0`, `EN` et la
-   masse de l'ESP32 (pastilles, connecteur ou broches du module), et brancher un **adaptateur USB-série 3,3 V** (CP2102,
-   CH340 3,3 V, FT232…). Le connecteur USB de la carte ne sert en général qu'à GRBL, pas à l'ESP32.
-   À l'écriture : adaptateur `TX → RX0`, `RX → TX0`, `GND → GND` ; `IO0` à la masse pendant la mise sous tension ;
-   alimentez l'ESP32 par la carte **ou** par l'adaptateur, pas les deux.
-3. **Niveaux de tension** : voir « Câblage » (le TX 5 V de GRBL ne doit jamais arriver directement sur l'ESP32).
+Comment savoir : sur la carte, repérez le module métallique « ESP32 » ; s'il n'y a **aucune autre grosse puce** que la
+puce USB (CH340) et les pilotes moteurs, c'est que l'ESP32 exécute GRBL (cas de la SculpFun S9 « 20220817 »).
+Confirmation : connectez la machine en USB et envoyez `$I` ; une réponse contenant `ESP32`, `Grbl_ESP32` ou `FluidNC`
+confirme que le firmware actuel tourne sur l'ESP32.
 
-Envoyez une photo de la carte (recto, zone de l'ESP32) pour vérifier ces points avant de souder ou d'écrire quoi que ce soit.
+Dans ce cas le WiFi est celui de l'ESP32 lui-même : voir la documentation du firmware de la carte (Grbl_ESP32 / FluidNC
+proposent un serveur **telnet sur le port 23**, que l'onglet Machine → WiFi d'ArcLibre sait utiliser tel quel dans l'appli Android).
+Ne changez de firmware qu'après avoir sauvegardé la configuration d'origine et trouvé le brochage de votre carte.
 
 ## Matériel (si vous ajoutez un ESP32 DevKit)
 
@@ -65,7 +63,6 @@ Plasma : la torche émet de fortes perturbations. Gardez les fils courts, éloig
 
 ## Première installation du programme (une fois, depuis un ordinateur)
 
-0. (Carte avec ESP32 intégré : voir plus haut pour le branchement de l'adaptateur USB-série.)
 1. Téléchargez `ArcLibre-ESP32-complet.bin` depuis la page des versions du dépôt (release `esp32-vN`).
 2. Avec **Chrome ou Edge sur ordinateur**, ouvrez <https://espressif.github.io/esptool-js/>.
 3. Branchez l'ESP32 en USB, touchez **Connect** et choisissez son port. Si la connexion échoue, maintenez le bouton **BOOT** de l'ESP32 pendant qu'elle s'établit.
