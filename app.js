@@ -7363,16 +7363,17 @@ M30`,
           let o = this.inflight.shift();
           (o && ((this.used -= o.len), o.cb?.(s === "ok" ? null : this.errorText(s), o.text)), this.pump());
         } else if (s.startsWith("ALARM:")) {
-          let o = +s.slice(6);
-          ((this.status.alarm = `Alarme ${o} : ${xr[o] || "voir la documentation GRBL"}`),
+          let o = parseInt(s.slice(6), 10);
+          ((this.status.alarm = `Alarme ${isNaN(o) ? s.slice(6).trim() : o} : ${xr[o] || "voir la documentation GRBL"}`),
             this.emit("alarm", this.status.alarm));
         } else
           /^Grbl\s/i.test(s) &&
             ((this.version = s), this.flush("Contr\xF4leur r\xE9initialis\xE9"), this.emit("banner", s));
       }
       errorText(s) {
-        let o = +s.slice(6);
-        return `Erreur ${o} : ${Pr[o] || "voir la documentation GRBL"}`;
+        // FluidNC (messages detailles) renvoie "error:20 (texte)" : on ne lit que le numero.
+        let o = parseInt(s.slice(6), 10);
+        return `Erreur ${isNaN(o) ? s.slice(6).trim() : o} : ${Pr[o] || "voir la documentation GRBL"}`;
       }
       parseStatus(s) {
         let o = s.slice(1, -1).split("|"),
@@ -7506,7 +7507,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.5.0",
+  var gr = "0.5.1",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",

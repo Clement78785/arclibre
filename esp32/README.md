@@ -32,6 +32,8 @@ Dans ce cas le WiFi est celui de l'ESP32 lui-même : voir la documentation du fi
 proposent un serveur **telnet sur le port 23**, que l'onglet Machine → WiFi d'ArcLibre sait utiliser tel quel dans l'appli Android).
 Ne changez de firmware qu'après avoir sauvegardé la configuration d'origine et trouvé le brochage de votre carte.
 
+**SculpFun S9 carte 32 bits « 20220817 » : voir `docs/s9-wifi-fluidnc-fedora.md`** (sauvegarde du firmware, installation de FluidNC avec sa configuration, connexion d'ArcLibre ; tuto pour Fedora).
+
 ## Matériel (si vous ajoutez un ESP32 DevKit)
 
 - Une carte **ESP32 DevKit** (ESP32-WROOM-32, 30 ou 38 broches).
