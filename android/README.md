@@ -6,6 +6,7 @@ L'APK affiche la même application qu'en ligne, mais :
 - **pilote la machine par une liaison USB série native** (CH340, CP210x, FTDI, PL2303 et cartes CDC : Arduino, STM32/grblHAL, ESP32/FluidNC, RP2040), au lieu de WebUSB / Web Serial, peu fiables ou absents sous Android ;
 - garde l'écran allumé pendant une découpe, enregistre les fichiers DXF et G-code là où vous choisissez, ouvre l'appareil photo pour scanner un croquis ;
 - propose de s'ouvrir quand on branche la carte de la machine (et peut mémoriser l'autorisation USB) ;
+- **pilote aussi la machine en WiFi** (module ESP32, voir `esp32/README.md` : choix Câble USB / WiFi dans l'onglet Machine) : la connexion à la carte est liée au WiFi seul, le reste de l'appli (mises à jour) garde les **données mobiles** ;
 - **se met à jour à distance**, de deux façons.
 
 ## Les mises à jour à distance

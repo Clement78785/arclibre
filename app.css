@@ -155,3 +155,7 @@ p { margin: 0 0 10px; }
 #toast.err { background: var(--stop); color: #fff; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (min-width: 900px) { .panel:not(.viewer) { padding-left: max(16px, calc(50vw - 420px)); padding-right: max(16px, calc(50vw - 420px)); } }
+
+.link-seg { margin: 0 0 10px; }
+#wifiRow { border-top: 0; margin-bottom: 6px; }
+.link-seg[hidden] { display: none; }

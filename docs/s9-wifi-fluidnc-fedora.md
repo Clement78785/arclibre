@@ -1,0 +1,181 @@
+# SculpFun S9 (carte 32 bits « 20220817 ») : passer en WiFi avec FluidNC, depuis Fedora
+
+Votre carte a un ESP32 qui exécute déjà GRBL, mais le firmware d'origine n'a pas de WiFi. **FluidNC** est un firmware GRBL
+pour ESP32 avec WiFi intégré (point d'accès, telnet port 23, interface web). Ce tuto remplace le firmware d'origine **après
+l'avoir sauvegardé** : on peut toujours revenir en arrière (dernière section).
+
+Il repose sur le travail de djwmarcx : <https://github.com/djwmarcx/sculpfun-32bit-fluidnc> (licence MIT, testé par son
+auteur sur la même carte). Je n'ai rien pu essayer sur votre matériel : suivez les contrôles « avant de continuer ».
+
+## Pourquoi c'est la bonne carte
+
+| Contrôle | Votre carte |
+|---|---|
+| Sérigraphie `De By LYz 20220817` | oui (photo) |
+| Module `ESP32-WROOM-32UE`, prise d'antenne U.FL | oui (photo) |
+| `$I` = `[VER:1.1h.20230903:]` et `[OPT:V,15,128]` | oui |
+| `$$` : 80 pas/mm, courses 410 × 400 mm, 6000 mm/min | oui |
+
+Si l'un de ces points diffère, **arrêtez-vous** : les numéros de broches de la configuration ne seraient plus sûrs.
+
+## Avant de commencer : sécurité (plasma)
+
+- **Débranchez la torche et l'alimentation du plasma**, ainsi que le connecteur `V+ V- PWM` pendant toute l'opération.
+  Pendant l'écriture, les broches de l'ESP32 peuvent changer d'état : la sortie PWM (GPIO4) commande votre torche.
+- Les premiers essais se font **sans torche**, en mesurant la sortie PWM au multimètre ou avec une petite LED.
+- **Antenne** : le module n'a pas d'antenne intégrée. Sans une antenne 2,4 GHz sur la prise U.FL, la portée est très faible.
+- **Arrêt d'urgence** à portée de main et téléphone proche pendant une découpe : FluidNC, comme le firmware d'origine, ne coupe pas la torche si le
+  WiFi tombe (GRBL termine les mouvements déjà reçus).
+- **Changez le mot de passe du WiFi** (le mot de passe d'origine, `12345678`, est public) : il n'y a pas de connexion à demander
+  sur le telnet, l'interface web ni WebDAV : quiconque est sur le réseau peut piloter la machine.
+
+## 1. Préparer Fedora
+
+```bash
+sudo dnf install -y python3 python3-pip
+python3 -m venv ~/esp-venv
+source ~/esp-venv/bin/activate
+pip install esptool pyserial
+```
+
+Droit d'utiliser les ports série (groupe `dialout`), puis **fermez et rouvrez votre session** :
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+ModemManager s'empare parfois des adaptateurs CH340 et perturbe l'écriture. Arrêtez-le le temps de l'opération :
+
+```bash
+sudo systemctl stop ModemManager
+```
+
+Branchez la carte en USB (câble de données, directement sur l'ordinateur, sans concentrateur) et vérifiez :
+
+```bash
+lsusb | grep 1a86
+ls /dev/ttyUSB*
+```
+
+Vous devez voir `1a86:7523` (CH340) et `/dev/ttyUSB0`. Dans la suite, remplacez `/dev/ttyUSB0` si le port est différent.
+À chaque nouveau terminal, refaites `source ~/esp-venv/bin/activate`.
+
+## 2. Noter les réglages d'origine
+
+```bash
+python3 -m serial.tools.miniterm /dev/ttyUSB0 115200
+```
+
+Tapez `$I`, puis `$$`, puis `$#`, puis `$N`, et copiez les réponses dans un fichier texte. Sortie : `Ctrl+]`.
+
+## 3. Sauvegarder TOUT le firmware d'origine (indispensable)
+
+```bash
+esptool --chip esp32 -p /dev/ttyUSB0 flash-id
+```
+
+Notez la taille détectée (attendue : `8MB`). Puis :
+
+```bash
+esptool --chip esp32 -p /dev/ttyUSB0 -b 230400 read-flash 0 ALL sculpfun-origine.bin
+```
+
+```bash
+esptool --chip esp32 -p /dev/ttyUSB0 -b 230400 verify-flash 0 sculpfun-origine.bin
+```
+
+Le contrôle doit se terminer par `Verification successful (digest matched)`. Sinon, recommencez (baud plus bas : `-b 115200`).
+Gardez ensuite deux copies du fichier (ordinateur + clé USB ou nuage) :
+
+```bash
+sha256sum sculpfun-origine.bin
+```
+
+Aucun bouton à presser : esptool met normalement la carte en mode écriture tout seul. Si la connexion échoue (`Failed to connect`),
+changez de câble ou de port, et dites-moi le message exact avant d'aller plus loin.
+
+## 4. Écrire FluidNC
+
+Téléchargez la version **v4.1.1** (celle testée) sur <https://github.com/bdring/FluidNC/releases>, fichier `fluidnc-v4.1.1-posix.zip`
+(la version « posix » est celle de Linux). Puis, dans un dossier vide :
+
+```bash
+unzip ~/Téléchargements/fluidnc-v4.1.1-posix.zip
+cd fluidnc-v4.1.1-posix
+```
+
+Les trois scripts fournis, dans cet ordre (le premier est facultatif : il efface aussi les anciens réglages de la carte) :
+
+```bash
+sh erase.sh
+```
+
+```bash
+sh install-wifi.sh
+```
+
+```bash
+sh install-fs.sh
+```
+
+Si un script réclame le port série, consultez son aide (`sh install-wifi.sh -h`) : le port est `/dev/ttyUSB0`. À défaut, l'écriture manuelle
+équivalente (adresses données par l'auteur ; adaptez les noms de fichiers à ce que contient le dossier) est :
+
+```bash
+esptool --chip esp32 -p /dev/ttyUSB0 -b 230400 write-flash 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin 0x3d0000 littlefs.bin
+```
+
+Débranchez puis rebranchez la carte : un réseau WiFi **`FluidNC`** apparaît (mot de passe `12345678`).
+
+## 5. Installer la configuration de la carte
+
+Téléchargez la configuration de l'auteur, **relisez-la** (broches : moteurs X = GPIO 27/26, Y = 33/32, enable = 25, PWM = 4) :
+
+```bash
+curl -LO https://raw.githubusercontent.com/djwmarcx/sculpfun-32bit-fluidnc/main/config.yaml
+```
+
+Rejoignez le WiFi `FluidNC`, ouvrez <http://192.168.0.1>, envoyez `config.yaml` dans le gestionnaire de fichiers, puis redémarrez
+(`$Bye`, ou débranchez/rebranchez). Autre méthode en une ligne :
+
+```bash
+curl -T config.yaml http://192.168.0.1/flash/config.yaml
+```
+
+La configuration reprend vos réglages d'origine (80 pas/mm, courses 410 × 400 mm, PWM 2 kHz sur GPIO4, sortie torche à 0 % en alarme).
+Les fins de course sont actifs à l'état haut ; si vous n'en avez pas branché, une alarme au démarrage se règle avec `$X`.
+
+## 6. Mot de passe et réseau
+
+Dans l'interface web (ou avec les commandes `$AP/Password=…`, vérifiables dans la liste `$S`), changez le mot de passe du réseau `FluidNC`.
+Pour que le téléphone garde Internet, vous pouvez aussi faire rejoindre à la carte le WiFi de la maison (mode `STA>AP` :
+elle rejoint votre box et garde son propre réseau en secours). Le WiFi est en **2,4 GHz** uniquement.
+
+## 7. Connecter ArcLibre
+
+1. Sur le téléphone, rejoignez le réseau `FluidNC` ; **gardez les données mobiles activées** et choisissez de rester connecté si Android prévient qu'il n'y a pas d'Internet.
+2. ArcLibre (version 0.5.1 ou plus, avec l'APK à jour) → onglet **Machine** → **WiFi** → adresse **`192.168.0.1`** (et non 192.168.4.1) → **Connecter la machine**.
+3. Essai **sans torche** : déplacements au pavé, « Voir l'encombrement », puis un petit fichier. Mesurez le signal sur la sortie PWM :
+   `M3 S1000` doit donner 100 % pendant la découpe et 0 % à l'arrêt, au pierçage comme en déplacement. Vérifiez ce comportement
+   (en particulier pendant la temporisation de pierçage) avant de rebrancher la torche.
+
+## Revenir au firmware d'origine
+
+À tout moment, avec le fichier de sauvegarde de l'étape 3 :
+
+```bash
+esptool --chip esp32 -p /dev/ttyUSB0 -b 230400 write-flash 0 sculpfun-origine.bin
+```
+
+La sauvegarde contient aussi la partition des réglages : tous vos `$` d'origine reviennent.
+
+## En cas de problème
+
+| Symptôme | Piste |
+|---|---|
+| `Permission denied: /dev/ttyUSB0` | Vous n'êtes pas encore dans le groupe `dialout` : fermez et rouvrez la session. |
+| `Failed to connect` / port occupé | Câble de données, port USB direct, `sudo systemctl stop ModemManager`. |
+| `Corrupt data, expected 0x1000 bytes` à la lecture | Baud plus bas (`-b 115200`), ou le script `tools/esp32-dump-chunked.sh` du dépôt de djwmarcx. |
+| Rien après l'écriture | Débranchez/rebranchez ; `miniterm` à 115200 bauds puis `$I` doit répondre `FluidNC`. |
+| WiFi très faible | Antenne 2,4 GHz sur la prise U.FL. |
+| Alarme à chaque démarrage | Entrées de fins de course non câblées : `$X`, ou voir `check_limits` dans `config.yaml`. |

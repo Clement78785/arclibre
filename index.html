@@ -68,7 +68,15 @@
 
   <section id="tab-machine" class="panel" aria-label="Machine">
     <section class="card" id="usbCard">
-      <h2>Liaison USB</h2>
+      <h2>Liaison avec la machine</h2>
+      <div class="seg link-seg" id="linkSeg" role="group" aria-label="Type de liaison">
+        <button type="button" id="linkUsb" aria-pressed="true">Câble USB</button>
+        <button type="button" id="linkWifi" aria-pressed="false">WiFi</button>
+      </div>
+      <div class="row" id="wifiRow" hidden>
+        <label for="wifiHost">Adresse de la carte</label>
+        <input class="text" id="wifiHost" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.4.1">
+      </div>
       <p id="usbText" class="note"></p>
       <button class="btn primary wide" id="btnConnect" type="button">Connecter la machine</button>
     </section>
