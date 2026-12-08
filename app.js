@@ -7023,16 +7023,32 @@ M30`,
       (nativeHub.port === this && (nativeHub.port = null), NATIVE.close());
     }
   };
+  // Liaison WebSocket vers la carte. Deux emplacements possibles, essayes dans l'ordre :
+  //  - FluidNC : meme port que la page web (80), chemin "/" ;
+  //  - module Wi-Fi ArcLibre (dossier esp32/) : port 81.
+  // FluidNC envoie aussi des messages texte de service (currentID:, PING) : ils ne sont pas des reponses GRBL.
   var wifiSerial = class {
     constructor(host) {
       ((this.host = host || location.hostname), (this.onData = null), (this.onClose = null), (this.dec = new TextDecoder()), (this.ws = null));
     }
     get label() {
-      return `module Wi-Fi (${this.host})`;
+      return `WiFi (${this.host})`;
     }
-    open() {
+    async open() {
+      let urls = [`ws://${this.host}/`, `ws://${this.host}:${WIFI_WS}/`];
+      for (let u of urls) {
+        try {
+          return await this.tryOpen(u);
+        } catch {}
+      }
+      let err = new Error(
+        "La carte ne répond pas. Vérifiez que le téléphone est bien sur le WiFi de la carte (ou celui de l’atelier), que la carte est alimentée et que l’adresse est la bonne, puis touchez Connecter.",
+      );
+      throw ((err.name = "SerialOpenError"), (err.short = "Carte injoignable en WiFi."), err);
+    }
+    tryOpen(url) {
       return new Promise((res, rej) => {
-        let ws = new WebSocket(`ws://${this.host}:${WIFI_WS}/`),
+        let ws,
           done = !1,
           fail = () => {
             if (done) return;
@@ -7040,19 +7056,27 @@ M30`,
             try {
               ws.close();
             } catch {}
-            let err = new Error(
-              "Le module Wi-Fi ne r\xE9pond pas. V\xE9rifiez que le t\xE9l\xE9phone est bien sur le r\xE9seau \xAB ArcLibre \xBB (ou celui de l\u2019atelier) et que le module est aliment\xE9, puis touchez Connecter.",
-            );
-            ((err.name = "SerialOpenError"), (err.short = "Module Wi-Fi injoignable."), rej(err));
+            rej(new Error("injoignable"));
           },
-          t = setTimeout(fail, 6e3);
+          t = setTimeout(fail, 3e3);
+        try {
+          ws = new WebSocket(url);
+        } catch {
+          return fail();
+        }
         ((ws.binaryType = "arraybuffer"),
           (ws.onopen = () => {
             ((done = !0), clearTimeout(t), (this.ws = ws), res());
           }),
           (ws.onerror = fail),
-          (ws.onmessage = (m) =>
-            this.onData?.(typeof m.data == "string" ? m.data : this.dec.decode(new Uint8Array(m.data), { stream: !0 }))),
+          (ws.onmessage = (m) => {
+            if (typeof m.data == "string") {
+              // Messages de service de FluidNC (currentID:, CURRENT_ID:, PING) : on les ignore.
+              if (/^(currentID|CURRENT_ID|activeID|ACTIVE_ID|PING)/.test(m.data)) return;
+              return this.onData?.(m.data);
+            }
+            this.onData?.(this.dec.decode(new Uint8Array(m.data), { stream: !0 }));
+          }),
           (ws.onclose = () => {
             if (!done) return fail();
             this.ws === ws && ((this.ws = null), this.onClose?.());
@@ -7507,7 +7531,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.5.1",
+  var gr = "0.5.2",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",

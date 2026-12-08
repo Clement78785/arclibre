@@ -159,6 +159,42 @@ elle rejoint votre box et garde son propre réseau en secours). Le WiFi est en *
    `M3 S1000` doit donner 100 % pendant la découpe et 0 % à l'arrêt, au pierçage comme en déplacement. Vérifiez ce comportement
    (en particulier pendant la temporisation de pierçage) avant de rebrancher la torche.
 
+## 8. Installer ArcLibre sur la carte (navigateur, iPhone, PWA impossible en WiFi)
+
+L'appli installée depuis GitHub (PWA, en `https`) **ne peut pas** parler à la carte en WiFi : les navigateurs interdisent à une page `https`
+d'ouvrir une connexion non chiffrée vers la carte. Deux solutions :
+
+- **Android : l'APK** (release `android-vN` du dépôt), qui fait cette liaison lui-même : onglet Machine → WiFi → `192.168.0.1`.
+  C'est la meilleure voie sur Android, car elle garde les données mobiles.
+- **Tout navigateur (iPhone, ordinateur) : ArcLibre hébergé par la carte.** La carte sert ArcLibre à `http://192.168.0.1/` (en `http`, donc la
+  liaison est permise). ArcLibre s'y connecte tout seul en WiFi.
+
+La mémoire de fichiers de FluidNC ne fait que **192 Ko** : son interface web (109 Ko) et ArcLibre (97 Ko compressé) ne tiennent pas ensemble.
+Le script `tools/arclibre-sur-fluidnc.sh` **remplace** l'interface de FluidNC par ArcLibre, après l'avoir sauvegardée, et sait la remettre.
+Les réglages de la carte restent possibles par `config.yaml` (étape 5) ou par un terminal série.
+
+Sur l'ordinateur, avec Internet (le dépôt cloné, ou le script téléchargé seul) :
+
+```bash
+sh tools/arclibre-sur-fluidnc.sh preparer
+```
+
+Puis rejoignez le WiFi de la carte, et :
+
+```bash
+sh tools/arclibre-sur-fluidnc.sh installer 192.168.0.1
+```
+
+Le script sauvegarde `config.yaml` et l'interface d'origine dans `./sauvegarde-carte`, supprime l'interface de FluidNC, envoie ArcLibre et vérifie les fichiers.
+Ouvrez ensuite `http://192.168.0.1/` : onglet Machine → **Connecter**. Les polices et les icônes ne sont pas envoyées (pas de place) : l'affichage
+utilise la police du système. Pour remettre l'interface d'origine de FluidNC :
+
+```bash
+sh tools/arclibre-sur-fluidnc.sh restaurer 192.168.0.1
+```
+
+Sur Android, avec les données mobiles activées, le navigateur peut tenter d'atteindre `192.168.0.1` par le réseau mobile et échouer : utilisez l'APK.
+
 ## Revenir au firmware d'origine
 
 À tout moment, avec le fichier de sauvegarde de l'étape 3 :
@@ -178,4 +214,5 @@ La sauvegarde contient aussi la partition des réglages : tous vos `$` d'origine
 | `Corrupt data, expected 0x1000 bytes` à la lecture | Baud plus bas (`-b 115200`), ou le script `tools/esp32-dump-chunked.sh` du dépôt de djwmarcx. |
 | Rien après l'écriture | Débranchez/rebranchez ; `miniterm` à 115200 bauds puis `$I` doit répondre `FluidNC`. |
 | WiFi très faible | Antenne 2,4 GHz sur la prise U.FL. |
+| Axe X inversé | Dans `config.yaml`, section `x:`, `direction_pin: gpio.26:low` devient `direction_pin: gpio.26` (laisser `step_pin` tel quel). |
 | Alarme à chaque démarrage | Entrées de fins de course non câblées : `$X`, ou voir `check_limits` dans `config.yaml`. |
