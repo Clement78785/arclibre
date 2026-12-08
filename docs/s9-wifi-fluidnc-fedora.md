@@ -149,7 +149,7 @@ Les fins de course sont actifs à l'état haut ; si vous n'en avez pas branché,
 
 Dans l'interface web (ou avec les commandes `$AP/Password=…`, vérifiables dans la liste `$S`), changez le mot de passe du réseau `FluidNC`.
 Pour que le téléphone garde Internet, vous pouvez aussi faire rejoindre à la carte le WiFi de la maison (mode `STA>AP` :
-elle rejoint votre box et garde son propre réseau en secours). Le WiFi est en **2,4 GHz** uniquement.
+elle rejoint votre box ; son propre réseau ne revient qu'en cas d'échec de la connexion, voir la section 9). Le WiFi est en **2,4 GHz** uniquement.
 
 ## 7. Connecter ArcLibre
 
