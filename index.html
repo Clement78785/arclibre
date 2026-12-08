@@ -116,6 +116,19 @@
         <button class="btn" id="btnResume" type="button">Reprendre</button>
       </div>
     </section>
+    <details class="card" id="netCard" hidden>
+      <summary>Réseau de la carte (WiFi FluidNC)</summary>
+      <p class="note">Fait rejoindre à la carte le WiFi de l’atelier et lui donne un nom, pour la retrouver ensuite à <b id="netNameHint">plasmarc.local</b>. Les réglages sont écrits dans la carte, qui redémarre.</p>
+      <div class="row"><label for="netSsid">Réseau WiFi</label><input class="text" id="netSsid" list="netList" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"><datalist id="netList"></datalist></div>
+      <div class="row"><label for="netPass">Mot de passe</label><input class="text" id="netPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
+      <div class="row"><label for="netHost">Nom de la carte</label><input class="text" id="netHost" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" value="plasmarc"></div>
+      <div class="grid2">
+        <button class="btn" id="netScan" type="button">Chercher les réseaux</button>
+        <button class="btn primary" id="netSave" type="button">Enregistrer et redémarrer</button>
+      </div>
+      <p id="netText" class="note"></p>
+      <button class="btn small" id="netInfo" type="button">Adresse actuelle de la carte</button>
+    </details>
     <details class="card console">
       <summary>Console GRBL</summary>
       <pre id="log"></pre>

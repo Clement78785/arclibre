@@ -7531,7 +7531,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.5.2",
+  var gr = "0.5.3",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -9427,7 +9427,8 @@ M30`,
       (Z("#linkUsb").disabled = Z("#linkWifi").disabled = s),
       (Z("#linkSeg").hidden = WIFI),
       (Z("#wifiRow").hidden = !linkWifi() || WIFI || s),
-      (Z("#usbText").textContent = s ? "Machine connect\xE9e." : guard.connError || Yr()));
+      (Z("#usbText").textContent = s ? "Machine connect\xE9e." : guard.connError || Yr()),
+      netUi());
     for (let d of ["btnZero", "btnGoZero", "btnUnlock", "btnHome", "btnDisconnect"])
       Z(`#${d}`).disabled = !s || !!o;
     ((Z("#btnFrame").disabled = !l || !w.job || !w.job.stats.bounds),
@@ -9503,6 +9504,107 @@ M30`,
     Ie(vt.setOrigin(), "Origine d\xE9finie \xE0 la position actuelle."),
   );
   Z("#btnGoZero").addEventListener("click", () => Ie(vt.goOrigin(+H.jog_feed)));
+  // ---- Reseau de la carte (FluidNC) : rejoindre le WiFi de l'atelier et se nommer (<nom>.local) ----
+  var NET_HOST_RE = /^[A-Za-z0-9-]{1,32}$/;
+  function netEnc(v) {
+    // FluidNC decode les %HH dans les valeurs : un % litteral doit etre envoye %25.
+    return v.replace(/%/g, "%25");
+  }
+  function netAsk(cmd, ms = 30000) {
+    // Envoie une commande et rend les lignes recues avant le "ok" / "error:".
+    return new Promise((res, rej) => {
+      let got = [],
+        off = vt.on((e, s) => e === "line" && got.push(s)),
+        t = setTimeout(() => (off(), rej(new Error("La carte ne r\xE9pond pas"))), ms);
+      vt.enqueue(cmd, (err) => (clearTimeout(t), off(), err ? rej(new Error(err)) : res(got)));
+    });
+  }
+  function netParseScan(lines) {
+    // Format [ESP410] non verifie : on lit les objets {"SSID":..,"SIGNAL":..} quelle que soit la mise en forme.
+    let txt = lines.join(" "),
+      out = new Map();
+    for (let m of txt.matchAll(/\{[^{}]*"SSID"[^{}]*\}/g)) {
+      let ssid = (m[0].match(/"SSID"\s*:\s*"((?:[^"\\]|\\.)*)"/) || [])[1],
+        sig = parseInt((m[0].match(/"SIGNAL"\s*:\s*"?(-?\d+)/) || [])[1], 10);
+      if (ssid) {
+        try {
+          ssid = JSON.parse(`"${ssid}"`);
+        } catch {}
+        if (ssid && (!out.has(ssid) || out.get(ssid) < sig)) out.set(ssid, isNaN(sig) ? 0 : sig);
+      }
+    }
+    return [...out.entries()].sort((x, y) => y[1] - x[1]);
+  }
+  function netUi() {
+    let on = vt.connected && linkWifi() && !vt.job;
+    Z("#netCard").hidden = !(vt.connected && linkWifi());
+    for (let id of ["netScan", "netSave", "netInfo"]) Z(`#${id}`).disabled = !on;
+    let n = Z("#netHost").value.trim() || "plasmarc";
+    Z("#netNameHint").textContent = `${n}.local`;
+  }
+  Z("#netHost").addEventListener("input", netUi);
+  Z("#netScan").addEventListener("click", async () => {
+    Z("#netText").textContent = "Recherche des r\xE9seaux (jusqu’\xE0 25 s)…";
+    try {
+      let nets = netParseScan(await netAsk("[ESP410]"));
+      Z("#netList").replaceChildren(...nets.map(([n, q]) => W("option", { value: n }, `${q} %`)));
+      Z("#netText").textContent = nets.length
+        ? `${nets.length} r\xE9seau(x) trouv\xE9(s) : choisissez-en un dans la liste du champ.`
+        : "Aucun r\xE9seau lu. Saisissez le nom \xE0 la main.";
+    } catch (e) {
+      Z("#netText").textContent = `Recherche impossible : ${e.message}`;
+    }
+  });
+  Z("#netInfo").addEventListener("click", async () => {
+    try {
+      let l = await netAsk("[ESP111]", 8000);
+      Z("#netText").textContent = `Adresse de la carte : ${l.filter((x) => x !== "ok" && !x.startsWith("<")).join(" ").trim() || "inconnue"}`;
+    } catch (e) {
+      Z("#netText").textContent = `Lecture impossible : ${e.message}`;
+    }
+  });
+  Z("#netSave").addEventListener("click", async () => {
+    let ssid = Z("#netSsid").value.trim(),
+      pass = Z("#netPass").value,
+      host = Z("#netHost").value.trim().toLowerCase();
+    if (!ssid) return yt("Indiquez le r\xE9seau WiFi.", "err");
+    if (pass && (pass.length < 8 || pass.length > 64)) return yt("Mot de passe : 8 \xE0 64 caract\xE8res.", "err");
+    if (!NET_HOST_RE.test(host)) return yt("Nom de la carte : lettres, chiffres et tirets, 32 caract\xE8res au plus.", "err");
+    if (
+      (await We({
+        title: "Enregistrer et red\xE9marrer la carte ?",
+        build: () =>
+          W(
+            "p",
+            { class: "note" },
+            `La carte va rejoindre « ${ssid} » et s’appeler ${host}.local, puis red\xE9marrer. Une fois connect\xE9e \xE0 ce r\xE9seau, son point d’acc\xE8s dispara\xEEt. Si la connexion \xE9choue (environ 40 s), il revient. Rejoignez le m\xEAme r\xE9seau avec votre appareil.`,
+          ),
+        actions: [
+          { label: "Annuler", value: "no" },
+          { label: "Enregistrer", kind: "primary", value: "yes" },
+        ],
+      })) !== "yes"
+    )
+      return;
+    let steps = [
+      ["Nom", `$Hostname=${host}`],
+      ["R\xE9seau", `$Sta/SSID=${netEnc(ssid)}`],
+      ["Mot de passe", `$Sta/Password=${netEnc(pass)}`],
+      ["Mode", "$WiFi/Mode=STA>AP"],
+    ];
+    for (let [what, cmd] of steps) {
+      if (cmd.length > 120) return yt(`${what} trop long.`, "err");
+      try {
+        await vt.command(cmd);
+      } catch (e) {
+        Z("#netText").textContent = `\xC9chec (${what}) : ${e.message}. La carte n’est pas red\xE9marr\xE9e.`;
+        return yt(`\xC9chec : ${what}`, "err");
+      }
+    }
+    Z("#netPass").value = "";
+    Z("#netText").textContent = `Enregistr\xE9. La carte red\xE9marre : rejoignez le r\xE9seau « ${ssid} » puis ouvrez http://${host}.local (ou l’adresse donn\xE9e par votre box).`;
+    vt.command("$System/Control=RESTART").catch(() => {});
+  });
   Z("#btnUnlock").addEventListener("click", () => Ie(vt.unlock(), "Machine d\xE9verrouill\xE9e."));
   Z("#btnHome").addEventListener("click", () => Ie(vt.home(), "Prise d\u2019origine termin\xE9e."));
   Z("#btnFrame").addEventListener("click", () => {

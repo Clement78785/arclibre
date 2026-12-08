@@ -159,3 +159,7 @@ p { margin: 0 0 10px; }
 .link-seg { margin: 0 0 10px; }
 #wifiRow { border-top: 0; margin-bottom: 6px; }
 .link-seg[hidden] { display: none; }
+
+#netCard summary { font-weight: 600; min-height: 32px; }
+#netCard[hidden] { display: none; }
+#netCard .grid2 { margin: 8px 0; }
