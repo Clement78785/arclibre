@@ -7294,6 +7294,9 @@ M30`,
           (this.inflight = []),
           (this.used = 0),
           (this.version = ""),
+          (this.spindleOff = !1),
+          (this.holdAt = 0),
+          (this.settingsRead = !1),
           (this.job = null),
           (this.status = {
             state: "D\xE9connect\xE9",
@@ -7302,6 +7305,7 @@ M30`,
             wco: [0, 0, 0],
             feed: 0,
             torch: !1,
+            laser: null,
           }),
           (this.listeners = new Set()),
           (this.maxUsed = 0));
@@ -7347,6 +7351,8 @@ M30`,
         (clearInterval(this.poll), clearTimeout(this.wake));
         let s = this.t;
         ((this.t = null),
+          (this.settingsRead = !1),
+          (this.status.laser = null),
           this.flush("Machine d\xE9connect\xE9e"),
           (this.status.state = "D\xE9connect\xE9"),
           s && (await s.close()),
@@ -7354,7 +7360,9 @@ M30`,
       }
       lost() {
         this.t &&
-          (clearInterval(this.poll),
+          ((this.settingsRead = !1),
+          (this.status.laser = null),
+          clearInterval(this.poll),
           (this.t = null),
           this.flush("Liaison interrompue"),
           (this.status.state = "D\xE9connect\xE9"),
@@ -7390,9 +7398,15 @@ M30`,
           let o = parseInt(s.slice(6), 10);
           ((this.status.alarm = `Alarme ${isNaN(o) ? s.slice(6).trim() : o} : ${xr[o] || "voir la documentation GRBL"}`),
             this.emit("alarm", this.status.alarm));
+        } else if (s.startsWith("$32=")) {
+          // Mode laser de GRBL : la sortie de la torche n'est active que pendant les coupes (G1/G2/G3).
+          ((this.status.laser = parseInt(s.slice(4), 10) === 1), this.emit("laser", this.status.laser));
         } else
           /^Grbl\s/i.test(s) &&
-            ((this.version = s), this.flush("Contr\xF4leur r\xE9initialis\xE9"), this.emit("banner", s));
+            ((this.version = s),
+            (this.settingsRead = !1),
+            this.flush("Contr\xF4leur r\xE9initialis\xE9"),
+            this.emit("banner", s));
       }
       errorText(s) {
         // FluidNC (messages detailles) renvoie "error:20 (texte)" : on ne lit que le numero.
@@ -7403,6 +7417,8 @@ M30`,
         let o = s.slice(1, -1).split("|"),
           l = this.status;
         ((l.state = o[0].split(":")[0]), (l.sub = o[0].split(":")[1]));
+        (this.spindleOff && Date.now() - this.holdAt > 1000 && l.state !== "Hold" && l.state !== "Door" && (this.spindleOff = !1),
+          this.settingsRead || this.job || ((this.settingsRead = !0), this.enqueue("$$")));
         let a = null,
           u = null;
         l.torch = !1;
@@ -7445,7 +7461,7 @@ M30`,
       }
       flush(s) {
         let o = [...this.inflight, ...this.queue];
-        ((this.inflight = []), (this.queue = []), (this.used = 0));
+        ((this.inflight = []), (this.queue = []), (this.used = 0), (this.spindleOff = !1));
         for (let l of o) l.cb?.(s, l.text);
         this.job && this.finishJob(s);
       }
@@ -7489,10 +7505,16 @@ M30`,
           this.enqueue(u);
       }
       hold() {
-        this.realtime("!");
+        // Hors mode laser, GRBL laisse la torche allumee pendant une pause : on coupe la broche (0x9E,
+        // active seulement en pause, rallumee par la reprise). C'est une bascule : une seule fois par pause.
+        (this.realtime("!"),
+          this.spindleOff ||
+            ((this.spindleOff = !0),
+            (this.holdAt = Date.now()),
+            setTimeout(() => this.t && this.spindleOff && this.realtime(158), 120)));
       }
       resume() {
-        this.realtime("~");
+        ((this.spindleOff = !1), this.realtime("~"));
       }
       stop() {
         (this.realtime("!"),
@@ -7531,7 +7553,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.5.2",
+  var gr = "0.5.4",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -9420,6 +9442,8 @@ M30`,
       (Z("#torch").hidden = !e.torch),
       (Z("#alarm").hidden = !e.alarm),
       (Z("#alarm").textContent = e.alarm || ""),
+      (Z("#laserWarn").hidden = !(s && e.laser)),
+      (Z("#laserFix").disabled = !!o),
       (Z("#btnConnect").hidden = s),
       (Z("#btnConnect").disabled = linkWifi() ? !wifiOk : !li),
       Z("#linkUsb").setAttribute("aria-pressed", String(!linkWifi())),
@@ -9427,7 +9451,8 @@ M30`,
       (Z("#linkUsb").disabled = Z("#linkWifi").disabled = s),
       (Z("#linkSeg").hidden = WIFI),
       (Z("#wifiRow").hidden = !linkWifi() || WIFI || s),
-      (Z("#usbText").textContent = s ? "Machine connect\xE9e." : guard.connError || Yr()));
+      (Z("#usbText").textContent = s ? "Machine connect\xE9e." : guard.connError || Yr()),
+      netUi());
     for (let d of ["btnZero", "btnGoZero", "btnUnlock", "btnHome", "btnDisconnect"])
       Z(`#${d}`).disabled = !s || !!o;
     ((Z("#btnFrame").disabled = !l || !w.job || !w.job.stats.bounds),
@@ -9503,6 +9528,131 @@ M30`,
     Ie(vt.setOrigin(), "Origine d\xE9finie \xE0 la position actuelle."),
   );
   Z("#btnGoZero").addEventListener("click", () => Ie(vt.goOrigin(+H.jog_feed)));
+  // ---- Reseau de la carte (FluidNC) : rejoindre le WiFi de l'atelier et se nommer (<nom>.local) ----
+  var NET_HOST_RE = /^[A-Za-z0-9-]{1,32}$/;
+  function netEnc(v) {
+    // FluidNC decode les %HH dans les valeurs : un % litteral doit etre envoye %25.
+    return v.replace(/%/g, "%25");
+  }
+  function netAsk(cmd, ms = 30000) {
+    // Envoie une commande et rend les lignes recues avant le "ok" / "error:".
+    return new Promise((res, rej) => {
+      let got = [],
+        off = vt.on((e, s) => e === "line" && got.push(s)),
+        t = setTimeout(() => (off(), rej(new Error("La carte ne r\xE9pond pas"))), ms);
+      vt.enqueue(cmd, (err) => (clearTimeout(t), off(), err ? rej(new Error(err)) : res(got)));
+    });
+  }
+  function netParseScan(lines) {
+    // Format [ESP410] non verifie : on lit les objets {"SSID":..,"SIGNAL":..} quelle que soit la mise en forme.
+    let txt = lines.join(" "),
+      out = new Map();
+    for (let m of txt.matchAll(/\{[^{}]*"SSID"[^{}]*\}/g)) {
+      let ssid = (m[0].match(/"SSID"\s*:\s*"((?:[^"\\]|\\.)*)"/) || [])[1],
+        sig = parseInt((m[0].match(/"SIGNAL"\s*:\s*"?(-?\d+)/) || [])[1], 10);
+      if (ssid) {
+        try {
+          ssid = JSON.parse(`"${ssid}"`);
+        } catch {}
+        if (ssid && (!out.has(ssid) || out.get(ssid) < sig)) out.set(ssid, isNaN(sig) ? 0 : sig);
+      }
+    }
+    return [...out.entries()].sort((x, y) => y[1] - x[1]);
+  }
+  function netUi() {
+    let on = vt.connected && linkWifi() && !vt.job;
+    Z("#netCard").hidden = !(vt.connected && linkWifi());
+    for (let id of ["netScan", "netSave", "netInfo"]) Z(`#${id}`).disabled = !on;
+    let n = Z("#netHost").value.trim() || "plasmarc";
+    Z("#netNameHint").textContent = `${n}.local`;
+  }
+  Z("#netHost").addEventListener("input", netUi);
+  Z("#netScan").addEventListener("click", async () => {
+    Z("#netText").textContent = "Recherche des r\xE9seaux (jusqu’\xE0 25 s)…";
+    try {
+      let nets = netParseScan(await netAsk("[ESP410]"));
+      Z("#netList").replaceChildren(...nets.map(([n, q]) => W("option", { value: n }, `${q} %`)));
+      Z("#netText").textContent = nets.length
+        ? `${nets.length} r\xE9seau(x) trouv\xE9(s) : choisissez-en un dans la liste du champ.`
+        : "Aucun r\xE9seau lu. Saisissez le nom \xE0 la main.";
+    } catch (e) {
+      Z("#netText").textContent = `Recherche impossible : ${e.message}`;
+    }
+  });
+  Z("#netInfo").addEventListener("click", async () => {
+    try {
+      let l = await netAsk("[ESP111]", 8000);
+      Z("#netText").textContent = `Adresse de la carte : ${l.filter((x) => x !== "ok" && !x.startsWith("<")).join(" ").trim() || "inconnue"}`;
+    } catch (e) {
+      Z("#netText").textContent = `Lecture impossible : ${e.message}`;
+    }
+  });
+  Z("#netSave").addEventListener("click", async () => {
+    let ssid = Z("#netSsid").value.trim(),
+      pass = Z("#netPass").value,
+      host = Z("#netHost").value.trim().toLowerCase();
+    if (!ssid) return yt("Indiquez le r\xE9seau WiFi.", "err");
+    if (pass && (pass.length < 8 || pass.length > 64)) return yt("Mot de passe : 8 \xE0 64 caract\xE8res.", "err");
+    if (!NET_HOST_RE.test(host)) return yt("Nom de la carte : lettres, chiffres et tirets, 32 caract\xE8res au plus.", "err");
+    if (
+      (await We({
+        title: "Enregistrer et red\xE9marrer la carte ?",
+        build: () =>
+          W(
+            "p",
+            { class: "note" },
+            `La carte va rejoindre « ${ssid} » et s’appeler ${host}.local, puis red\xE9marrer. Une fois connect\xE9e \xE0 ce r\xE9seau, son point d’acc\xE8s dispara\xEEt. Si la connexion \xE9choue (environ 40 s), il revient. Rejoignez le m\xEAme r\xE9seau avec votre appareil.`,
+          ),
+        actions: [
+          { label: "Annuler", value: "no" },
+          { label: "Enregistrer", kind: "primary", value: "yes" },
+        ],
+      })) !== "yes"
+    )
+      return;
+    let steps = [
+      ["Nom", `$Hostname=${host}`],
+      ["R\xE9seau", `$Sta/SSID=${netEnc(ssid)}`],
+      ["Mot de passe", `$Sta/Password=${netEnc(pass)}`],
+      ["Mode", "$WiFi/Mode=STA>AP"],
+    ];
+    for (let [what, cmd] of steps) {
+      if (cmd.length > 120) return yt(`${what} trop long.`, "err");
+      try {
+        await vt.command(cmd);
+      } catch (e) {
+        Z("#netText").textContent = `\xC9chec (${what}) : ${e.message}. La carte n’est pas red\xE9marr\xE9e.`;
+        return yt(`\xC9chec : ${what}`, "err");
+      }
+    }
+    Z("#netPass").value = "";
+    Z("#netText").textContent = `Enregistr\xE9. La carte red\xE9marre : rejoignez le r\xE9seau « ${ssid} » puis ouvrez http://${host}.local (ou l’adresse donn\xE9e par votre box).`;
+    vt.command("$System/Control=RESTART").catch(() => {});
+  });
+  Z("#laserFix").addEventListener("click", async () => {
+    if (
+      (await We({
+        title: "Passer GRBL en mode broche ($32=0) ?",
+        build: () =>
+          W(
+            "p",
+            { class: "note" },
+            "Hors mode laser, la torche s\u2019allume d\u00E8s M3, y compris pendant les d\u00E9lais de per\u00E7age et de pointage. Le r\u00E9glage est m\u00E9moris\u00E9 dans la carte. La pause d\u2019ArcLibre coupe alors la torche et la rallume \u00E0 la reprise. Faites l\u2019essai torche coup\u00E9e.",
+          ),
+        actions: [
+          { label: "Annuler", value: "no" },
+          { label: "Passer \u00E0 $32=0", kind: "primary", value: "yes" },
+        ],
+      })) !== "yes"
+    )
+      return;
+    try {
+      await vt.command("$32=0");
+      ((vt.status.laser = !1), yt("Mode laser d\u00E9sactiv\u00E9 ($32=0)."), fe());
+    } catch (e) {
+      yt(e.message, "err");
+    }
+  });
   Z("#btnUnlock").addEventListener("click", () => Ie(vt.unlock(), "Machine d\xE9verrouill\xE9e."));
   Z("#btnHome").addEventListener("click", () => Ie(vt.home(), "Prise d\u2019origine termin\xE9e."));
   Z("#btnFrame").addEventListener("click", () => {
@@ -9602,7 +9752,7 @@ M30`,
     let s = Z("#consoleInput").value.trim();
     !s ||
       !vt.connected ||
-      (["?", "!", "~"].includes(s) ? vt.realtime(s) : (Pe(`> ${s}`), vt.enqueue(s)),
+      (s === "!" ? vt.hold() : s === "~" ? vt.resume() : s === "?" ? vt.realtime(s) : (Pe(`> ${s}`), vt.enqueue(s)),
       (Z("#consoleInput").value = ""));
   });
   window.addEventListener("beforeunload", (e) => {

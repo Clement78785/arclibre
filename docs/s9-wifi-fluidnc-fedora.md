@@ -149,7 +149,7 @@ Les fins de course sont actifs à l'état haut ; si vous n'en avez pas branché,
 
 Dans l'interface web (ou avec les commandes `$AP/Password=…`, vérifiables dans la liste `$S`), changez le mot de passe du réseau `FluidNC`.
 Pour que le téléphone garde Internet, vous pouvez aussi faire rejoindre à la carte le WiFi de la maison (mode `STA>AP` :
-elle rejoint votre box et garde son propre réseau en secours). Le WiFi est en **2,4 GHz** uniquement.
+elle rejoint votre box ; son propre réseau ne revient qu'en cas d'échec de la connexion, voir la section 9). Le WiFi est en **2,4 GHz** uniquement.
 
 ## 7. Connecter ArcLibre
 
@@ -195,6 +195,24 @@ sh tools/arclibre-sur-fluidnc.sh restaurer 192.168.0.1
 
 Sur Android, avec les données mobiles activées, le navigateur peut tenter d'atteindre `192.168.0.1` par le réseau mobile et échouer : utilisez l'APK.
 
+## 9. Faire rejoindre le WiFi de l'atelier à la carte (`plasmarc.local`)
+
+Par défaut, la carte crée son propre WiFi (point d'accès). Vous pouvez lui faire rejoindre le WiFi de l'atelier (ou de la maison) pour l'utiliser depuis n'importe quel appareil du réseau, et lui donner un nom.
+
+1. Connectez-vous au WiFi de la carte, ouvrez ArcLibre (page hébergée sur la carte, ou APK en WiFi), puis **Connecter la machine** (onglet Machine).
+2. Ouvrez la carte **Réseau de la carte (WiFi FluidNC)**, en bas de l'onglet (visible seulement en liaison WiFi, hors découpe).
+3. **Chercher les réseaux**, puis choisissez le vôtre (ou tapez son nom), saisissez le mot de passe (8 caractères au moins) et le **nom de la carte** (par défaut `plasmarc`, lettres, chiffres et tirets).
+4. **Enregistrer et redémarrer**. La carte écrit `$Hostname`, `$Sta/SSID`, `$Sta/Password` et `$WiFi/Mode=STA>AP`, puis redémarre.
+5. Rejoignez avec votre appareil le même WiFi, puis ouvrez `http://plasmarc.local`.
+
+À savoir :
+
+- Mode `STA>AP` : la carte essaie d'abord le WiFi de l'atelier (environ 40 s). Si elle y arrive, **son point d'accès disparaît** ; sinon (mauvais mot de passe, réseau éteint) il revient et vous pouvez recommencer. Vous ne perdez donc pas la carte.
+- `.local` fonctionne en général sur Fedora, macOS, iPhone et Windows. **Il peut ne pas fonctionner sur Android** (navigateur ou APK) : utilisez alors l'adresse IP de la carte, lisible dans la liste des appareils de votre box, ou dans ArcLibre (bouton « Adresse actuelle de la carte »), et saisissez-la dans « Adresse de la carte » de l'APK.
+- Conseil : réservez une adresse fixe à la carte dans votre box, pour que l'adresse ne change pas.
+- Pour revenir au point d'accès seul : dans la console, `$WiFi/Mode=AP` puis `$System/Control=RESTART`.
+- Non vérifié sur le matériel : le format exact de la liste des réseaux et la résolution `.local` du firmware. Si la liste reste vide, tapez le nom à la main.
+
 ## Revenir au firmware d'origine
 
 À tout moment, avec le fichier de sauvegarde de l'étape 3 :
@@ -216,3 +234,4 @@ La sauvegarde contient aussi la partition des réglages : tous vos `$` d'origine
 | WiFi très faible | Antenne 2,4 GHz sur la prise U.FL. |
 | Axe X inversé | Dans `config.yaml`, section `x:`, `direction_pin: gpio.26:low` devient `direction_pin: gpio.26` (laisser `step_pin` tel quel). |
 | Alarme à chaque démarrage | Entrées de fins de course non câblées : `$X`, ou voir `check_limits` dans `config.yaml`. |
+| La torche ne s'allume pas pendant les pointages / le délai de perçage (GRBL 1.1, `$$` montre `$32=1`) | Mode laser actif : la sortie n'est active que pendant les coupes. Pour un plasma, `$32=0` (ArcLibre propose le réglage à la connexion). Avec `$32=0`, ArcLibre coupe la torche pendant une pause (commande temps réel `0x9E`) et la rallume à la reprise ; testez torche coupée. |
