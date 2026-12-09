@@ -234,3 +234,4 @@ La sauvegarde contient aussi la partition des réglages : tous vos `$` d'origine
 | WiFi très faible | Antenne 2,4 GHz sur la prise U.FL. |
 | Axe X inversé | Dans `config.yaml`, section `x:`, `direction_pin: gpio.26:low` devient `direction_pin: gpio.26` (laisser `step_pin` tel quel). |
 | Alarme à chaque démarrage | Entrées de fins de course non câblées : `$X`, ou voir `check_limits` dans `config.yaml`. |
+| La torche ne s'allume pas pendant les pointages / le délai de perçage (GRBL 1.1, `$$` montre `$32=1`) | Mode laser actif : la sortie n'est active que pendant les coupes. Pour un plasma, `$32=0` (ArcLibre propose le réglage à la connexion). Avec `$32=0`, ArcLibre coupe la torche pendant une pause (commande temps réel `0x9E`) et la rallume à la reprise ; testez torche coupée. |

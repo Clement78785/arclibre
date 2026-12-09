@@ -163,3 +163,5 @@ p { margin: 0 0 10px; }
 #netCard summary { font-weight: 600; min-height: 32px; }
 #netCard[hidden] { display: none; }
 #netCard .grid2 { margin: 8px 0; }
+.alarm.warn { color: #ffe9b8; background: rgba(242, 193, 78, 0.16); border-color: #f2c14e; display: grid; gap: 8px; }
+.alarm.warn[hidden] { display: none; }

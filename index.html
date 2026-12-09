@@ -88,6 +88,10 @@
       </div>
       <div class="mpos" id="mpos"></div>
       <div class="alarm" id="alarm" hidden></div>
+      <div class="alarm warn" id="laserWarn" hidden>
+        <span>Mode laser GRBL actif ($32=1) : la torche ne s’allume pas pendant les pointages et le délai de perçage. Pour un plasma, il faut $32=0.</span>
+        <button class="btn small" id="laserFix" type="button">Régler $32=0</button>
+      </div>
     </div>
     <div class="jog">
       <div class="pad" id="pad"></div>
