@@ -205,7 +205,13 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- evenements vers la page
 
+    private long lastAttach;
+
     private void emit(String type, String jsonPayload) {
+        if ("attached".equals(type)) {
+            ui.post(this::attached);
+            return;
+        }
         String js = "window.__arcNative&&window.__arcNative.emit(" + JSONObject.quote(type) + "," + jsonPayload + ")";
         ui.post(() -> {
             if (web != null) web.evaluateJavascript(js, null);
@@ -275,6 +281,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String devices() {
             return serial.list();
+        }
+
+        @JavascriptInterface
+        public String usbReport() {
+            return serial.report();
         }
 
         /** Decoupe en cours : ecran allume, et aucune mise a jour proposee pendant ce temps. */
@@ -495,9 +506,20 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- cycle de vie
 
     private void handleUsbIntent(Intent i) {
-        if (i == null || !UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) return;
-        if (pageReady) emit("attached", "{}");
-        else pendingAttach = true;
+        if (i != null && UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) ui.post(this::attached);
+    }
+
+    /** Machine branchee : la page se connecte d'elle-meme (une seule fois par branchement). */
+    private void attached() {
+        if (!pageReady) {
+            pendingAttach = true;
+            return;
+        }
+        // Un branchement arrive a la fois par l'intent et par la diffusion : un seul suffit.
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastAttach < 3000) return;
+        lastAttach = now;
+        if (web != null) web.evaluateJavascript("window.__arcNative&&window.__arcNative.emit(\"attached\",{})", null);
     }
 
     @Override

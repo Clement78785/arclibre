@@ -7553,7 +7553,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.5.4",
+  var gr = "0.5.5",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -9251,7 +9251,36 @@ M30`,
         text: `Appli Android ${i.app || "?"}. Interface ${i.web || gr}${i.downloaded ? " (t\xE9l\xE9charg\xE9e)" : " (int\xE9gr\xE9e \xE0 l\u2019appli)"}. Les mises \xE0 jour sont recherch\xE9es au d\xE9marrage puis toutes les 30 minutes quand Internet est disponible ; l\u2019appli fonctionne hors ligne.`,
       }),
       W("button", { class: "btn small", type: "button", onclick: () => (NATIVE.checkNow(), yt("Recherche de mise \xE0 jour\u2026")) }, "Rechercher une mise \xE0 jour"),
+      NATIVE.usbReport ? W("button", { class: "btn small", type: "button", onclick: usbDiag }, "Diagnostic USB") : null,
     );
+  }
+  // Ce qu'Android voit sur la prise USB : distingue un probleme de cable/adaptateur d'un adaptateur non reconnu.
+  function usbDiag() {
+    let r = {};
+    try {
+      r = JSON.parse(NATIVE.usbReport());
+    } catch {}
+    let devs = r.devices || [],
+      lines = [];
+    if (r.host === !1) lines.push("Ce t\xE9l\xE9phone ne d\xE9clare pas le mode h\xF4te USB (OTG).");
+    if (!devs.length)
+      lines.push(
+        "Aucun appareil USB vu par Android.",
+        "\u2022 D\xE9verrouillez le t\xE9l\xE9phone, puis rebranchez.",
+        "\u2022 Utilisez un adaptateur OTG (USB-C m\xE2le vers USB-A femelle) et le c\xE2ble d\u2019origine de la carte : beaucoup de c\xE2bles USB-C vers USB-B ne fonctionnent pas sur t\xE9l\xE9phone.",
+        "\u2022 Testez l\u2019adaptateur avec une cl\xE9 USB ou une souris : si Android ne r\xE9agit pas, il est en cause.",
+        "\u2022 Samsung : Param\xE8tres \u2192 S\xE9curit\xE9 et confidentialit\xE9 \u2192 Blocage automatique : d\xE9sactivez-le pour essayer.",
+        "\u2022 La carte doit \xEAtre aliment\xE9e (alimentation de la machine allum\xE9e).",
+      );
+    for (let d of devs)
+      lines.push(
+        `${d.id} ${d.name} \u2014 ${d.driver ? `liaison s\xE9rie ${d.driver}` : "non reconnu comme liaison s\xE9rie"} \u2014 classes ${d.classes || "?"} \u2014 ${d.permission ? "autoris\xE9" : "pas encore autoris\xE9"}`,
+      );
+    We({
+      title: "Diagnostic USB",
+      build: () => W("div", {}, lines.map((l) => W("p", { class: "note", text: l }))),
+      actions: [{ label: "Fermer", kind: "primary", value: "ok" }],
+    });
   }
   // Module Wi-Fi : version de l'appli en ligne et page du module (mise a jour, Wi-Fi de l'atelier).
   var wifiOnline = "";
@@ -9828,7 +9857,8 @@ M30`,
           : reloadIfPending());
     }),
       (nativeHub.handlers.attached = () => {
-        vt.connected || Z("#btnConnect").click();
+        // Carte branchee au cable : connexion USB automatique.
+        vt.connected || ((H.link = "usb"), zt(), fe(), Z("#btnConnect").click());
       }));
     try {
       NATIVE.ready();

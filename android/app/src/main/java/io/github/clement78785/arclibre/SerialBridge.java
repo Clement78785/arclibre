@@ -72,6 +72,9 @@ final class SerialBridge {
                 if (drv == null) return;
                 if (usb.hasPermission(drv.getDevice())) openDriver(drv, pendingBaud);
                 else openResult(false, "Autorisation USB refusée. Touchez Connecter puis acceptez la demande d’Android.", true);
+            } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
+                // Branchement pendant que l'appli est ouverte : la page se connecte d'elle-meme.
+                if (port == null) events.emit("attached", "{}");
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 UsbDevice d = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 if (d != null && device != null && d.getDeviceId() == device.getDeviceId()) lost();
@@ -84,6 +87,7 @@ final class SerialBridge {
         IntentFilter f = new IntentFilter();
         f.addAction(ACTION_PERMISSION);
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        f.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         ContextCompat.registerReceiver(ctx, receiver, f, ContextCompat.RECEIVER_NOT_EXPORTED);
         receiversOn = true;
     }
@@ -111,6 +115,44 @@ final class SerialBridge {
             sb.append(JSONObject.quote(label(d)));
         }
         return sb.append(']').toString();
+    }
+
+    /** Tout ce qu'Android voit sur la prise USB (diagnostic). */
+    String report() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("host", ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST));
+            o.put("open", port != null);
+            List<UsbSerialDriver> drv = drivers();
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (UsbDevice dev : usb.getDeviceList().values()) {
+                JSONObject d = new JSONObject();
+                d.put("id", String.format(Locale.ROOT, "%04x:%04x", dev.getVendorId(), dev.getProductId()));
+                String name = null;
+                try {
+                    name = (dev.getManufacturerName() != null ? dev.getManufacturerName() + " " : "")
+                            + (dev.getProductName() != null ? dev.getProductName() : "");
+                } catch (SecurityException ignored) {
+                }
+                d.put("name", name == null || name.trim().isEmpty() ? "?" : name.trim());
+                StringBuilder cls = new StringBuilder();
+                for (int i = 0; i < dev.getInterfaceCount(); i++) {
+                    if (i > 0) cls.append(',');
+                    cls.append(dev.getInterface(i).getInterfaceClass());
+                }
+                d.put("classes", cls.toString());
+                d.put("permission", usb.hasPermission(dev));
+                String kind = null;
+                for (UsbSerialDriver x : drv)
+                    if (x.getDevice().getDeviceId() == dev.getDeviceId())
+                        kind = x.getClass().getSimpleName().replace("SerialDriver", "");
+                d.put("driver", kind == null ? JSONObject.NULL : kind);
+                arr.put(d);
+            }
+            o.put("devices", arr);
+        } catch (JSONException ignored) {
+        }
+        return o.toString();
     }
 
     private List<UsbSerialDriver> drivers() {
@@ -147,7 +189,12 @@ final class SerialBridge {
             boolean any = !usb.getDeviceList().isEmpty();
             openResult(false, any
                     ? "L’appareil USB branché n’est pas reconnu comme une liaison série. Vérifiez qu’il s’agit bien de la carte de la machine."
-                    : "Aucune machine détectée. Branchez la carte avec un câble OTG (USB-C vers USB), allumez-la, puis touchez Connecter. Si rien ne change, essayez un autre câble : certains ne transportent que le courant.",
+                    : "Android ne voit aucun appareil sur la prise USB. "
+                    + "1) Déverrouillez le téléphone avant de brancher. "
+                    + "2) Utilisez un adaptateur OTG (USB-C mâle vers USB-A femelle) avec le câble USB d’origine de la carte : beaucoup de câbles USB-C vers USB-B ne font pas passer le téléphone en mode hôte. "
+                    + "3) Essai : branchez une clé USB ou une souris avec le même adaptateur ; si Android ne réagit pas, l’adaptateur ou le câble est en cause. "
+                    + "4) Samsung : Paramètres → Sécurité et confidentialité → Blocage automatique, désactivez-le pour essayer. "
+                    + "Détails : Paramètres (engrenage) → Appareil → Diagnostic USB.",
                     false);
             return;
         }
