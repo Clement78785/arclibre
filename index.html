@@ -27,12 +27,13 @@
   <section id="tab-pieces" class="panel active" aria-label="Pièces">
     <div id="partsEmpty" class="empty">
       <h1>Préparez votre découpe</h1>
-      <p>Importez un plan DXF ou SVG, une image (logo, silhouette, dessin) ou photographiez un croquis tracé au feutre sur une feuille blanche.</p>
+      <p>Importez un plan DXF ou SVG, une image (logo, silhouette, dessin) ou photographiez un croquis tracé au feutre sur une feuille blanche. CAO : ajoutez un rond ou un carré.</p>
     </div>
     <div class="actions-row">
       <button class="btn primary" id="btnImport" type="button">Importer un fichier</button>
       <button class="btn primary" id="btnImage" type="button">Importer une image</button>
-      <button class="btn span2" id="btnScan" type="button">Scanner un croquis</button>
+      <button class="btn" id="btnScan" type="button">Scanner un croquis</button>
+      <button class="btn" id="btnCad" type="button">CAO</button>
     </div>
     <div id="parts" class="parts"></div>
     <button class="btn wide dxf-btn" id="btnDxf" type="button" hidden>Exporter la feuille en DXF</button>
