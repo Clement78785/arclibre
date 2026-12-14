@@ -4494,6 +4494,9 @@
     h > a && (m = Math.min(m, 2 * Math.acos(Math.max(-1, 1 - a / h))));
     let v = Math.max(2, Math.ceil(Math.abs(d) / Math.max(m, 0.001))),
       P = [];
+    // Cercle complet : nombre de segments multiple de 4, pour que les points haut, bas, gauche et
+    // droite existent (taille affichee exacte : 100 x 100 et non 100 x 99,98).
+    Math.abs(Math.abs(d) - 2 * Math.PI) < 1e-6 && (v = Math.ceil(v / 4) * 4);
     for (let x = 1; x < v; x++)
       P.push([o[0] + h * Math.cos(p + (d * x) / v), o[1] + h * Math.sin(p + (d * x) / v)]);
     return (P.push([s[0], s[1]]), P);
@@ -7553,7 +7556,7 @@ M30`,
         o && ((this.job = null), (o.done = !0), (o.error = o.error || s), this.emit("job", o));
       }
     };
-  var gr = "0.5.5",
+  var gr = "0.5.6",
     ke = { outside: "#5cc0ff", inside: "#57d6a6", hole: "#f2c14e", online: "#c79bff", spot: "#ff7a3d" },
     si = {
       material_id: "",
@@ -8336,6 +8339,31 @@ M30`,
     return { shapes: [...pieces.shapes, ...holes.shapes], strokeMM: 0 };
   }
   Z("#btnScan").addEventListener("click", () => Z("#photoInput").click());
+  // CAO : forme simple (rond, carre) creee en millimetres, puis la fenetre de taille habituelle.
+  Z("#btnCad").addEventListener("click", async () => {
+    let kind = await We({
+      title: "Ajouter une forme",
+      build: () => W("p", { class: "note" }, "Choisissez la forme : sa taille se r\xE8gle ensuite, comme pour un fichier import\xE9."),
+      actions: [
+        { label: "Annuler", value: "" },
+        { label: "Carr\xE9", value: "square" },
+        { label: "Rond", kind: "primary", value: "circle" },
+      ],
+    });
+    if (kind !== "circle" && kind !== "square") return;
+    let n = 100,
+      item = kind === "circle"
+        ? { circle: [[n / 2, n / 2], n / 2], layer: "0" }
+        : { pts: [[0, 0], [n, 0], [n, n], [0, n]], closed: !0, layer: "0" },
+      name = kind === "circle" ? "Rond" : "Carr\xE9",
+      d;
+    try {
+      d = _i(dxfText([item]), `${name}.dxf`, "mm");
+    } catch (e) {
+      return yt(e.message, "err");
+    }
+    await Qi(d, name, { kind: "cad" });
+  });
   Z("#btnImage").addEventListener("click", () => Z("#imageInput").click());
   Z("#photoInput").addEventListener("change", async (e) => {
     let s = e.target.files[0];
@@ -8576,7 +8604,7 @@ M30`,
           let X = mt(Y.mm);
           A.paths[A.paths.length - 1].circle = [[(X[0] + X[2]) / 2, (X[1] + X[3]) / 2], (X[2] - X[0]) / 2];
         }
-      await Qi(A, b, { kind: "scan" }, !1);
+      await Qi(A, b, { kind: "scan" });
     }
   }
   function Tr(e) {
