@@ -8604,7 +8604,7 @@ M30`,
           let X = mt(Y.mm);
           A.paths[A.paths.length - 1].circle = [[(X[0] + X[2]) / 2, (X[1] + X[3]) / 2], (X[2] - X[0]) / 2];
         }
-      await Qi(A, b, { kind: "scan" }, !1);
+      await Qi(A, b, { kind: "scan" });
     }
   }
   function Tr(e) {
